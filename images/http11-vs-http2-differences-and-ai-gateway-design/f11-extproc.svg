@@ -1,0 +1,56 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="720" height="404" viewBox="0 0 720 404">
+  <defs>
+    <marker id="ar" markerWidth="9" markerHeight="9" refX="8" refY="4.5" orient="auto">
+      <path d="M0,0 L9,4.5 L0,9 z" fill="#546e7a"/>
+    </marker>
+  </defs>
+  <style>
+    text{font-family:"PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;fill:#333}
+    .h{font-size:15px;font-weight:600;fill:#111}
+    .node{font-size:14px;font-weight:600}
+    .sub{font-size:11px;fill:#666}
+    .lbl{font-size:12px;fill:#555}
+    .ft{font-size:12px;fill:#666}
+    .warn{font-size:12px;fill:#c62828}
+  </style>
+  <rect width="720" height="404" fill="#fff"/>
+  <text class="h" x="20" y="26">ExtProc 架构：AI 逻辑放进独立 sidecar，每块数据跨进程一趟 gRPC</text>
+
+  <!-- 第一行：三个节点 -->
+  <rect x="40" y="70" width="120" height="60" rx="8" fill="#eceff1" stroke="#b0bec5"/>
+  <text class="node" x="100" y="96" text-anchor="middle">客户端</text>
+  <text class="sub" x="100" y="114" text-anchor="middle">Web / App / SDK</text>
+
+  <rect x="280" y="70" width="140" height="60" rx="8" fill="#e3f2fd" stroke="#64b5f6"/>
+  <text class="node" x="350" y="92" text-anchor="middle">AI 网关（Envoy）</text>
+  <text class="sub" x="350" y="112" text-anchor="middle">ext_proc filter</text>
+
+  <rect x="560" y="70" width="120" height="60" rx="8" fill="#e3f2fd" stroke="#64b5f6"/>
+  <text class="node" x="620" y="96" text-anchor="middle">模型服务</text>
+  <text class="sub" x="620" y="114" text-anchor="middle">推理 / 生成</text>
+
+  <line x1="164" y1="100" x2="272" y2="100" stroke="#546e7a" stroke-width="2" marker-end="url(#ar)"/>
+  <line x1="424" y1="100" x2="552" y2="100" stroke="#546e7a" stroke-width="2" marker-end="url(#ar)"/>
+  <text class="lbl" x="218" y="92" text-anchor="middle">① 请求</text>
+  <text class="lbl" x="488" y="92" text-anchor="middle">④ 按指令转发</text>
+
+  <!-- 进程边界 -->
+  <line x1="40" y1="172" x2="680" y2="172" stroke="#c62828" stroke-width="1.2" stroke-dasharray="6 4" opacity="0.7"/>
+  <text class="warn" x="48" y="166">进程边界：每跨一次 = 一趟 gRPC（IPC）</text>
+
+  <!-- Envoy ↔ sidecar 双向 gRPC -->
+  <line x1="310" y1="134" x2="310" y2="208" stroke="#546e7a" stroke-width="2" marker-end="url(#ar)"/>
+  <text class="lbl" x="396" y="152">② 请求/响应分片经 gRPC 送审</text>
+  <line x1="372" y1="208" x2="372" y2="134" stroke="#546e7a" stroke-width="2" marker-end="url(#ar)"/>
+  <text class="lbl" x="396" y="196">③ 指令：放行 / 改写 / 直接拒绝</text>
+
+  <!-- sidecar -->
+  <rect x="235" y="212" width="230" height="62" rx="8" fill="#fff3e0" stroke="#ffb74d"/>
+  <text class="node" x="350" y="238" text-anchor="middle">外部处理器（sidecar · Go）</text>
+  <text class="sub" x="350" y="258" text-anchor="middle">token 计量 · 请求改写 · 内容审核</text>
+
+  <!-- 底部说明 -->
+  <text class="ft" x="20" y="312">开销随处理模式差别很大：只处理请求头，一个请求过一两次边界、几乎无感；</text>
+  <text class="ft" x="20" y="336">流式响应逐块送审，SSE 每个数据块都要走一个来回——per-token 成本要计入延迟与容量预算</text>
+  <text class="ft" x="20" y="360">对比：Higress 的 AI 逻辑是进程内 Wasm 插件，没有这道进程边界（省的是 IPC，不是零开销）</text>
+</svg>
