@@ -14,8 +14,7 @@
 
 
 
-<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/7.0.0/css/all.min.css" integrity="sha256-VHqXKFhhMxcpubYf9xiWdCiojEbY9NexQ4jh8AxbvcM=" crossorigin="anonymous" media="print" onload="this.media='all'">
-<noscript><link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/7.0.0/css/all.min.css" integrity="sha256-VHqXKFhhMxcpubYf9xiWdCiojEbY9NexQ4jh8AxbvcM=" crossorigin="anonymous"></noscript>
+<link rel="stylesheet" href="/lib/@fortawesome/fontawesome-free/css/all.min.css">
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/fancyapps-ui/5.0.31/fancybox/fancybox.css" integrity="sha256-gkQVf8UKZgQ0HyuxL/VnacadJ+D2Kox2TCEBuNQg5+w=" crossorigin="anonymous">
 
 <script class="next-config" data-name="main" type="application/json">{"hostname":"jiankunking.com","root":"/","images":"/images","scheme":"Mist","darkmode":false,"version":"8.27.0","exturl":false,"sidebar":{"position":"left","width_expanded":320,"width_dual_column":240,"display":"hide","padding":18,"offset":12},"hljswrap":true,"codeblock":{"theme":{"light":"default","dark":"stackoverflow-dark"},"prism":{"light":"prism","dark":"prism-dark"},"copy_button":{"enable":true,"style":"default","show_result":false},"fold":{"enable":false,"height":500},"language":false},"bookmark":{"enable":false,"color":"#222","save":"auto"},"mediumzoom":false,"lazyload":false,"pangu":false,"comments":{"style":"tabs","active":"giscus","storage":true,"lazyload":true,"nav":null,"activeClass":"giscus"},"stickytabs":false,"motion":{"enable":false,"async":false,"duration":200,"transition":{"menu_item":"fadeInDown","post_block":"fadeIn","post_header":"fadeInDown","post_body":"fadeInDown","coll_header":"fadeInLeft","sidebar":"fadeInUp"}},"i18n":{"placeholder":"搜索...","empty":"没有找到任何搜索结果：${query}","hits_time":"找到 ${hits} 个搜索结果（用时 ${time} 毫秒）","hits":"找到 ${hits} 个搜索结果"},"path":"/search.json","localsearch":{"enable":true,"top_n_per_article":1,"unescape":false,"preload":false}}</script><script src="/js/config.js" defer></script>
@@ -204,7 +203,7 @@
   <nav class="site-state">
       <div class="site-state-item site-state-posts">
         <a href="/archives/">
-          <span class="site-state-item-count">180</span>
+          <span class="site-state-item-count">181</span>
           <span class="site-state-item-name">日志</span>
         </a>
       </div>
@@ -405,12 +404,12 @@
 <p>环上有两个方向：决策向下，模型、权限、配额和路由规则经配置面进入网关；结果向上，Token 用量、调用者和调用结果从网关回到资产侧。</p>
 <p>这个环靠三个平面转起来：<strong>业务面</strong>做决定，管模型资产与使用规则；<strong>配置面</strong>翻译并交付决定，把业务规则变成网关能执行的路由、实例和插件配置；<strong>数据面</strong>执行决定并回传结果，以 AI 网关为底座，只管请求链路里的鉴权、限流、选路、改写、转发和记录。三个平面各守边界，业务面不碰推理流量，数据面不制定也不保存资产规则，配置面只做翻译和交付。</p>
 <p>后文统一用两个词：管规则的一侧叫资产侧，对应三平面里的业务面；发请求的一侧叫调用方，既包括低代码智能体平台、微服务这类应用，也包括个人办公的直接调用。</p>
-<figure><img src="/images/from-model-management-to-ai-gateway/three-planes-optimized.webp" alt="模型接入的三平面分工：业务面制定资产与使用规则，配置面交付网关配置，数据面执行请求并回传用量" loading="eager" fetchpriority="high" decoding="async" width="2352" height="1666"><figcaption>图 1 · 三平面分工</figcaption></figure>
+<figure><img src="/images/from-model-management-to-ai-gateway/three-planes-optimized.webp" alt="模型接入的三平面分工：业务面制定资产与使用规则，配置面交付网关配置，数据面执行请求并回传用量" loading="eager" fetchpriority="high" decoding="async" width="2352" height="1666" srcset="/images/from-model-management-to-ai-gateway/three-planes-optimized-480w.webp 480w, /images/from-model-management-to-ai-gateway/three-planes-optimized-800w.webp 800w, /images/from-model-management-to-ai-gateway/three-planes-optimized-1200w.webp 1200w, /images/from-model-management-to-ai-gateway/three-planes-optimized.webp 1920w" sizes="(max-width: 767px) 100vw, (max-width: 1199px) 700px, (max-width: 1599px) 800px, 900px"><figcaption>图 1 · 三平面分工</figcaption></figure>
 <p>难点也在这里：同一个模型、令牌和调用方，在资产系统和流量系统里必须指向同一份东西。先看资产侧的一个模型怎么走完一生，再看流量侧的一次请求。</p>
 <hr>
 <h2 id="二、模型管理与模型资产：一个模型的一生">二、模型管理与模型资产：一个模型的一生</h2>
 <p>用一个贯穿的例子：客服团队要给低代码智能体平台接一个新的推理模型。这个模型从进来到退出，要过六道关：</p>
-<figure><img src="/images/from-model-management-to-ai-gateway/model-lifecycle-optimized.webp" alt="模型生命周期的六个阶段：选型、申请、令牌授权、调用、计费和下线，以及用量、权限与替代模型的反馈回路" loading="lazy" decoding="async" width="2352" height="396"><figcaption>图 2 · 模型生命周期</figcaption></figure>
+<figure><img src="/images/from-model-management-to-ai-gateway/model-lifecycle-optimized.webp" alt="模型生命周期的六个阶段：选型、申请、令牌授权、调用、计费和下线，以及用量、权限与替代模型的反馈回路" loading="lazy" decoding="async" width="2352" height="396" srcset="/images/from-model-management-to-ai-gateway/model-lifecycle-optimized-480w.webp 480w, /images/from-model-management-to-ai-gateway/model-lifecycle-optimized-800w.webp 800w, /images/from-model-management-to-ai-gateway/model-lifecycle-optimized-1200w.webp 1200w, /images/from-model-management-to-ai-gateway/model-lifecycle-optimized.webp 1920w" sizes="(max-width: 767px) 100vw, (max-width: 1199px) 700px, (max-width: 1599px) 800px, 900px"><figcaption>图 2 · 模型生命周期</figcaption></figure>
 <h3 id="2-1-选型">2.1 选型</h3>
 <p>他们先在模型市场里并排试了几个候选：同一个模型，逐个调 <code>Temperature</code>、<code>Top_p</code>、<code>Max_tokens</code>，看参数怎么影响输出；参数定下来后固定住，换模型重跑同一组提示词，只留模型一个变量，比较效果差异。</p>
 <p>选型不只是挑一个模型名，还要判断要不要推理能力、效果要求多高、有没有安全风险。安全风险尤其关键，它直接决定走私有化实例还是云服务，后面的申请和路由方式都跟着变。</p>
@@ -445,7 +444,7 @@
 <hr>
 <h2 id="三、AI-网关：一次请求的一生">三、AI 网关：一次请求的一生</h2>
 <p>第二章建立的资产关系，最终要在一次次真实请求里生效——短则毫秒，长则数分钟。</p>
-<figure><img src="/images/from-model-management-to-ai-gateway/request-pipeline-eight-stages-optimized.webp" alt="AI 网关请求执行链路：先确认身份与模型权限，再检查配额、选择实例、改写和转发请求，最后解析真实用量并回传" loading="lazy" decoding="async" width="2352" height="628"><figcaption>图 3 · 请求执行链路</figcaption></figure>
+<figure><img src="/images/from-model-management-to-ai-gateway/request-pipeline-eight-stages-optimized.webp" alt="AI 网关请求执行链路：先确认身份与模型权限，再检查配额、选择实例、改写和转发请求，最后解析真实用量并回传" loading="lazy" decoding="async" width="2352" height="628" srcset="/images/from-model-management-to-ai-gateway/request-pipeline-eight-stages-optimized-480w.webp 480w, /images/from-model-management-to-ai-gateway/request-pipeline-eight-stages-optimized-800w.webp 800w, /images/from-model-management-to-ai-gateway/request-pipeline-eight-stages-optimized-1200w.webp 1200w, /images/from-model-management-to-ai-gateway/request-pipeline-eight-stages-optimized.webp 1920w" sizes="(max-width: 767px) 100vw, (max-width: 1199px) 700px, (max-width: 1599px) 800px, 900px"><figcaption>图 3 · 请求执行链路</figcaption></figure>
 <p>低代码智能体平台正式接入后，企业路径的每个请求进网关，网关都要依次回答五个问题：</p>
 <ol>
 <li><strong>你是谁</strong>：校验企业凭证。</li>
@@ -458,7 +457,7 @@
 <p>这五个问题背后都是第二章的决定：你是谁，来自申请建立的归属；能否调用，来自令牌权限；能否放行，来自配额结论；发到哪里，来自选型与下线确定的实例清单；用了多少，回到计费口径。两条线就在这里咬合。</p>
 <h3 id="3-1-两类调用方，两条链路">3.1 两类调用方，两条链路</h3>
 <p>低代码智能体平台走企业路径，个人办公走个人路径。两类调用方的数据来源不同，塞不进同一套鉴权模型：</p>
-<figure><img src="/images/from-model-management-to-ai-gateway/enterprise-vs-personal-paths-v2-optimized.webp" alt="企业与个人调用路径对比：企业路径在网关本地检查固定调用方的权限与配额，个人路径由资产侧实时验证令牌与额度" loading="lazy" decoding="async" width="2352" height="440"><figcaption>图 4 · 不同场景域名对应两条调用路径</figcaption></figure>
+<figure><img src="/images/from-model-management-to-ai-gateway/enterprise-vs-personal-paths-v2-optimized.webp" alt="企业与个人调用路径对比：企业路径在网关本地检查固定调用方的权限与配额，个人路径由资产侧实时验证令牌与额度" loading="lazy" decoding="async" width="2352" height="440" srcset="/images/from-model-management-to-ai-gateway/enterprise-vs-personal-paths-v2-optimized-480w.webp 480w, /images/from-model-management-to-ai-gateway/enterprise-vs-personal-paths-v2-optimized-800w.webp 800w, /images/from-model-management-to-ai-gateway/enterprise-vs-personal-paths-v2-optimized-1200w.webp 1200w, /images/from-model-management-to-ai-gateway/enterprise-vs-personal-paths-v2-optimized.webp 1920w" sizes="(max-width: 767px) 100vw, (max-width: 1199px) 700px, (max-width: 1599px) 800px, 900px"><figcaption>图 4 · 不同场景域名对应两条调用路径</figcaption></figure>
 <ul>
 <li><strong>企业 / 应用路径</strong>：令牌绑定固定调用方，网关本地完成身份、模型权限和配额检查。</li>
 <li><strong>个人路径</strong>：不创建固定消费者对象，由资产侧实时校验令牌与额度，请求结束后回收实际用量。</li>
@@ -470,7 +469,7 @@
 <p>请求体和响应体可能带着提示词、业务数据甚至个人信息，&quot;能记录&quot;不等于&quot;默认全量留存&quot;。生产环境还要按场景决定是否采样，并配套相应的脱敏、访问控制和保留周期。</p>
 <h3 id="3-3-实例池">3.3 实例池</h3>
 <p>一个模型可能同时对应自建实例、云服务和备用供应商。转发前，健康状态、剩余额度、告警降权（把实例优先级调低）共同决定实例能不能进候选；转发后，上游返回 429 / 5xx 就按重试条件切换候选。这些条件必须走同一套选路和重试逻辑，不能各搞一套——否则健康检查刚摘掉的实例可能被另一套逻辑重新选中，配额耗尽的高优先级实例也可能继续收到流量。</p>
-<figure><img src="/images/from-model-management-to-ai-gateway/fallback-selection-retry-v2-optimized.webp" alt="模型实例筛选与故障转移链路：按健康、额度和告警状态筛选候选，遇到上游 429 或 5xx 时按重试条件切换实例" loading="lazy" decoding="async" width="2352" height="382"><figcaption>图 5 · Fallback 的筛选与重试链路</figcaption></figure>
+<figure><img src="/images/from-model-management-to-ai-gateway/fallback-selection-retry-v2-optimized.webp" alt="模型实例筛选与故障转移链路：按健康、额度和告警状态筛选候选，遇到上游 429 或 5xx 时按重试条件切换实例" loading="lazy" decoding="async" width="2352" height="382" srcset="/images/from-model-management-to-ai-gateway/fallback-selection-retry-v2-optimized-480w.webp 480w, /images/from-model-management-to-ai-gateway/fallback-selection-retry-v2-optimized-800w.webp 800w, /images/from-model-management-to-ai-gateway/fallback-selection-retry-v2-optimized-1200w.webp 1200w, /images/from-model-management-to-ai-gateway/fallback-selection-retry-v2-optimized.webp 1920w" sizes="(max-width: 767px) 100vw, (max-width: 1199px) 700px, (max-width: 1599px) 800px, 900px"><figcaption>图 5 · Fallback 的筛选与重试链路</figcaption></figure>
 <h3 id="3-4-一次真实的请求">3.4 一次真实的请求</h3>
 <figure><img src="/images/from-model-management-to-ai-gateway/ai-request-complete-journey-diagram-hd-v2.gif" alt="一次模型请求的完整链路：首选实例返回 429 后排除本轮已试实例，切换备用实例，并在响应后解析用量与结算" loading="lazy" decoding="async" width="4320" height="2852"><figcaption>图 6 · 一次请求的完整链路：从进门到交账</figcaption></figure>
 <p>图里标红的&quot;不可用&quot;实例因为主动健康检查失败，已经移出候选。这次请求先到首选实例，它返回 429——只在本次请求中被排除，图中标为&quot;本轮已试&quot;，不写进健康检查状态。故障转移（Fallback）开着、距上次失败还没超过重试冷却时间、重试次数也没用完，选路器接着改投备用一。低代码智能体平台全程无感：不用自己重试，也不用换地址换凭证。</p>
@@ -481,7 +480,7 @@
 <h3 id="4-1-配额：资产侧计算，数据面执行">4.1 配额：资产侧计算，数据面执行</h3>
 <p>资产侧掌握模型权限、套餐和成本规则，适合回答&quot;应该给多少&quot;；数据面看到每一次真实请求，适合回答&quot;已经用了多少&quot;。两者不能互换。</p>
 <p>企业 / 应用路径用五步链路把它们接起来（图中&quot;业务侧&quot;即本文的资产侧）：</p>
-<figure><img src="/images/from-model-management-to-ai-gateway/quota-five-step-loop-optimized.webp" alt="企业模型配额的生成与执行：资产侧计算并下发配额结论，网关在调用前检查余量、响应后按真实 Token 用量入账" loading="lazy" decoding="async" width="2352" height="972"><figcaption>图 7 · 配额生成与执行的五步链路</figcaption></figure>
+<figure><img src="/images/from-model-management-to-ai-gateway/quota-five-step-loop-optimized.webp" alt="企业模型配额的生成与执行：资产侧计算并下发配额结论，网关在调用前检查余量、响应后按真实 Token 用量入账" loading="lazy" decoding="async" width="2352" height="972" srcset="/images/from-model-management-to-ai-gateway/quota-five-step-loop-optimized-480w.webp 480w, /images/from-model-management-to-ai-gateway/quota-five-step-loop-optimized-800w.webp 800w, /images/from-model-management-to-ai-gateway/quota-five-step-loop-optimized-1200w.webp 1200w, /images/from-model-management-to-ai-gateway/quota-five-step-loop-optimized.webp 1920w" sizes="(max-width: 767px) 100vw, (max-width: 1199px) 700px, (max-width: 1599px) 800px, 900px"><figcaption>图 7 · 配额生成与执行的五步链路</figcaption></figure>
 <p>边界很清楚：<strong>企业路径下，网关不持有配额规则，只持有计算后的结论。</strong> 个人路径更彻底，鉴权和额度判断都由资产侧实时给出。</p>
 <p>Token 限流分两段：转发前看还有没有余量，响应后按真实 usage 入账。这样调用前能拒绝、调用后能按实际结算；代价是已经发出去、还没返回的请求不会提前占额度，实际用量可能短时超过阈值。</p>
 <p>对用户来说，这套实现最终只表现为限流维度 RPM / TPM，具体数值以模型市场详情为准；性能档位（标准模式 / 高性能模式等）是模型市场详情页另行标注的信息。</p>
@@ -576,7 +575,7 @@
   </button>
   <div class="post-reward">
       <div>
-        <img src="/images/reward/wechatpay-optimized.webp" alt="衣舞晨风（jiankunking） 微信" loading="lazy" decoding="async" width="1118" height="1534">
+        <img src="/images/reward/wechatpay-optimized.webp" alt="衣舞晨风（jiankunking） 微信" loading="lazy" decoding="async" width="1118" height="1534" srcset="/images/reward/wechatpay-optimized-480w.webp 480w, /images/reward/wechatpay-optimized-800w.webp 800w, /images/reward/wechatpay-optimized.webp 1118w" sizes="(max-width: 767px) 100vw, (max-width: 1199px) 700px, (max-width: 1599px) 800px, 900px">
         <span>微信</span>
       </div>
 
@@ -686,7 +685,7 @@
     <span class="post-meta-item-icon">
       <i class="fa fa-chart-line"></i>
     </span>
-    <span title="站点总字数">885k</span>
+    <span title="站点总字数">900k</span>
   </span>
 </div>
 <div class="busuanzi-count">

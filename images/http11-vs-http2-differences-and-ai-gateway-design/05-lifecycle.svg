@@ -1,0 +1,103 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="720" height="430" viewBox="0 0 720 430">
+  <style>
+    text{font-family:"PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;fill:#333}
+    .h{font-size:15px;font-weight:600;fill:#111}
+    .cap{font-size:13px;font-weight:600}
+    .msg{font-size:12px;fill:#444}
+    .ft{font-size:12px;fill:#666}
+    .bad{font-size:12px;fill:#d32f2f}
+    .ok{font-size:12px;fill:#2e7d32}
+  </style>
+  <rect width="720" height="430" fill="#ffffff"/>
+  <text class="h" x="20" y="26">动图 5 · HTTP/2 连接生命周期：SETTINGS 协商 → 多路复用 → GOAWAY 平滑关闭</text>
+
+  <!-- 阶段字幕 -->
+  <text class="cap" x="24" y="46" fill="#1565c0" opacity="1">① 连接协商：ALPN 确定 h2，SETTINGS 交换并发流上限与窗口
+    <animate attributeName="opacity" values="1;1;0;0;0;0" keyTimes="0;0.22;0.25;0.93;0.96;1" dur="10s" repeatCount="indefinite"/>
+  </text>
+  <text class="cap" x="24" y="46" fill="#2e7d32" opacity="0">② 多路复用：开流、收发数据，RST_STREAM 只中断单个流
+    <animate attributeName="opacity" values="0;0;1;1;0;0" keyTimes="0;0.27;0.3;0.57;0.6;1" dur="10s" repeatCount="indefinite"/>
+  </text>
+  <text class="cap" x="24" y="46" fill="#b26500" opacity="0">③ 平滑关闭：GOAWAY 拒绝新流、放走在途流，滚动发布不断流
+    <animate attributeName="opacity" values="0;0;1;1;0;0" keyTimes="0;0.63;0.66;0.93;0.96;1" dur="10s" repeatCount="indefinite"/>
+  </text>
+
+  <!-- 生命线 -->
+  <line x1="140" y1="64" x2="140" y2="372" stroke="#a8b4bd" stroke-width="2"/>
+  <line x1="590" y1="64" x2="590" y2="372" stroke="#a8b4bd" stroke-width="2"/>
+  <text class="msg" x="140" y="390" text-anchor="middle">客户端</text>
+  <text class="msg" x="590" y="390" text-anchor="middle">服务端</text>
+
+  <!-- ① 协商 -->
+  <g opacity="0">
+    <line x1="144" y1="100" x2="582" y2="100" stroke="#5b8ff9" stroke-width="1.5"/>
+    <polygon points="582,95 590,100 582,105" fill="#5b8ff9"/>
+    <text class="msg" x="152" y="92" font-size="11" fill="#90a4ae">1</text>
+  <text class="msg" x="366" y="92" text-anchor="middle">TCP + TLS 握手，ALPN 协商 = h2</text>
+    <animate attributeName="opacity" values="0;0;1;1;0" keyTimes="0;0.06;0.09;0.93;1" dur="10s" repeatCount="indefinite"/>
+  </g>
+  <g opacity="0">
+    <line x1="586" y1="130" x2="148" y2="130" stroke="#5b8ff9" stroke-width="1.5"/>
+    <polygon points="148,125 140,130 148,135" fill="#5b8ff9"/>
+    <text class="msg" x="152" y="122" font-size="11" fill="#90a4ae">2</text>
+  <text class="msg" x="366" y="122" text-anchor="middle">SETTINGS（并发流上限、初始窗口）</text>
+    <animate attributeName="opacity" values="0;0;1;1;0" keyTimes="0;0.13;0.16;0.93;1" dur="10s" repeatCount="indefinite"/>
+  </g>
+  <g opacity="0">
+    <line x1="144" y1="155" x2="582" y2="155" stroke="#5b8ff9" stroke-width="1.5"/>
+    <polygon points="582,150 590,155 582,160" fill="#5b8ff9"/>
+    <text class="msg" x="152" y="147" font-size="11" fill="#90a4ae">3</text>
+  <text class="msg" x="366" y="147" text-anchor="middle">SETTINGS ACK</text>
+    <animate attributeName="opacity" values="0;0;1;1;0" keyTimes="0;0.18;0.21;0.93;1" dur="10s" repeatCount="indefinite"/>
+  </g>
+
+  <!-- ② 多路复用 -->
+  <g opacity="0">
+    <line x1="144" y1="195" x2="582" y2="195" stroke="#4ecdc4" stroke-width="1.5"/>
+    <polygon points="582,190 590,195 582,200" fill="#4ecdc4"/>
+    <text class="msg" x="152" y="187" font-size="11" fill="#90a4ae">4</text>
+  <text class="msg" x="366" y="187" text-anchor="middle">HEADERS(流1)、HEADERS(流5)：并发开流</text>
+    <animate attributeName="opacity" values="0;0;1;1;0" keyTimes="0;0.32;0.35;0.93;1" dur="10s" repeatCount="indefinite"/>
+  </g>
+  <g opacity="0">
+    <line x1="144" y1="218" x2="582" y2="218" stroke="#4ecdc4" stroke-width="1.5"/>
+    <polygon points="582,213 590,218 582,223" fill="#4ecdc4"/>
+    <text class="msg" x="152" y="210" font-size="11" fill="#90a4ae">5</text>
+  <text class="msg" x="366" y="210" text-anchor="middle">DATA(流1)：受连接级/流级窗口约束</text>
+    <animate attributeName="opacity" values="0;0;1;1;0" keyTimes="0;0.37;0.4;0.93;1" dur="10s" repeatCount="indefinite"/>
+  </g>
+  <g opacity="0">
+    <line x1="586" y1="241" x2="148" y2="241" stroke="#4ecdc4" stroke-width="1.5"/>
+    <polygon points="148,236 140,241 148,246" fill="#4ecdc4"/>
+    <text class="msg" x="152" y="233" font-size="11" fill="#90a4ae">6</text>
+  <text class="msg" x="366" y="233" text-anchor="middle">DATA(流1)：响应逐 token 返回</text>
+    <animate attributeName="opacity" values="0;0;1;1;0" keyTimes="0;0.42;0.45;0.93;1" dur="10s" repeatCount="indefinite"/>
+  </g>
+  <g opacity="0">
+    <line x1="144" y1="266" x2="582" y2="266" stroke="#ff8a65" stroke-width="1.5"/>
+    <polygon points="582,261 590,266 582,271" fill="#ff8a65"/>
+    <text class="msg" x="152" y="258" font-size="11" fill="#90a4ae">7</text>
+  <text class="msg" x="366" y="258" text-anchor="middle">RST_STREAM(流5)：只中断这一流，流1 不受影响</text>
+    <animate attributeName="opacity" values="0;0;1;1;0" keyTimes="0;0.5;0.53;0.93;1" dur="10s" repeatCount="indefinite"/>
+  </g>
+
+  <!-- ③ 平滑关闭 -->
+  <g opacity="0">
+    <line x1="586" y1="306" x2="148" y2="306" stroke="#f5a623" stroke-width="1.5"/>
+    <polygon points="148,301 140,306 148,311" fill="#f5a623"/>
+    <text class="msg" x="152" y="298" font-size="11" fill="#90a4ae">8</text>
+  <text class="msg" x="366" y="298" text-anchor="middle">GOAWAY(last_stream_id)：从此拒绝新流</text>
+    <animate attributeName="opacity" values="0;0;1;1;0" keyTimes="0;0.66;0.69;0.93;1" dur="10s" repeatCount="indefinite"/>
+  </g>
+  <g opacity="0">
+    <line x1="144" y1="331" x2="582" y2="331" stroke="#d32f2f" stroke-width="1.5" stroke-dasharray="6,4"/>
+    <text class="msg" x="152" y="323" font-size="11" fill="#90a4ae">9</text>
+  <text class="bad" x="366" y="323" text-anchor="middle">HEADERS(流7) ✗ 新流被拒，客户端换新连接</text>
+    <animate attributeName="opacity" values="0;0;1;1;0" keyTimes="0;0.74;0.77;0.93;1" dur="10s" repeatCount="indefinite"/>
+  </g>
+  <text class="ok" x="366" y="362" text-anchor="middle" opacity="0">在途的流1 跑完 → 连接关闭，滚动发布不断流
+    <animate attributeName="opacity" values="0;0;1;1;0" keyTimes="0;0.84;0.87;0.93;1" dur="10s" repeatCount="indefinite"/>
+  </text>
+
+  <text class="ft" x="20" y="412">GOAWAY 与 RST_STREAM 的分工：前者决定"这条连接还能不能开新流"，后者只中断"这一条流"</text>
+</svg>

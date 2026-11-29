@@ -1,0 +1,56 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="720" height="320" viewBox="0 0 720 320">
+  <style>
+    text{font-family:"PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;fill:#333}
+    .h{font-size:15px;font-weight:600;fill:#111}
+    .cap{font-size:13px;font-weight:600}
+    .t{font-size:12px;fill:#444}
+    .tiny{font-size:11px;fill:#fff}
+    .ok{font-size:12px;fill:#2e7d32;font-weight:600}
+    .bad{font-size:12px;fill:#d32f2f;font-weight:600}
+    .ft{font-size:12px;fill:#666}
+  </style>
+  <rect width="720" height="320" fill="#fff"/>
+  <text class="h" x="20" y="26">流级取消 vs 连接级取消</text>
+
+  <!-- HTTP/2 -->
+  <rect x="10" y="40" width="700" height="118" rx="8" fill="#f7f9fc" stroke="#9fb4e0"/>
+  <text class="cap" x="24" y="62" fill="#b26500">HTTP/2：RST_STREAM(流1) —— 只中断这一条流</text>
+
+  <rect x="36" y="76" width="76" height="74" rx="6" fill="#e3f2fd" stroke="#64b5f6"/>
+  <text class="t" x="74" y="108" text-anchor="middle">连接#1</text>
+  <text class="t" x="74" y="126" text-anchor="middle" font-size="11">多流共享</text>
+  <path d="M112,93 H138 M112,118 H138 M112,142 H138" stroke="#90a4ae"/>
+
+  <rect x="140" y="82" width="200" height="22" rx="4" fill="#ffcdd2"/>
+  <text class="t" x="240" y="97" text-anchor="middle" fill="#c62828">流1 回答A —— ✖ 用户取消，仅此流中断</text>
+
+  <rect x="140" y="108" width="200" height="20" rx="4" fill="#c8e6c9"/>
+  <text class="t" x="240" y="122" text-anchor="middle" fill="#2e7d32">流3 回答B —— 继续输出 ✅</text>
+
+  <rect x="140" y="132" width="200" height="20" rx="4" fill="#c8e6c9"/>
+  <text class="t" x="240" y="146" text-anchor="middle" fill="#2e7d32">流5 回答C —— 继续输出 ✅</text>
+
+  <text class="t" x="380" y="100" fill="#2e7d32">其他流完全不受影响</text>
+  <text class="t" x="380" y="122" fill="#666">取消粒度 = 单个请求</text>
+
+  <!-- HTTP/1.1 -->
+  <rect x="10" y="170" width="700" height="118" rx="8" fill="#fafbfc" stroke="#c0c8d0"/>
+  <text class="cap" x="24" y="192" fill="#1565c0">HTTP/1.1：只能关连接 —— 粒度 = 整条连接</text>
+
+  <rect x="36" y="206" width="76" height="34" rx="6" fill="#e3f2fd" stroke="#64b5f6"/>
+  <text class="t" x="74" y="227" text-anchor="middle">连接#1</text>
+  <path d="M116,223 H136" stroke="#90a4ae"/>
+  <rect x="140" y="212" width="200" height="22" rx="4" fill="#ffcdd2"/>
+  <text class="t" x="240" y="227" text-anchor="middle" fill="#c62828">回答A —— ✖ 关连接 → 中断 ✅</text>
+  <text class="t" x="380" y="227" fill="#666">连接独占，关掉即取消</text>
+
+  <rect x="36" y="248" width="76" height="34" rx="6" fill="#e3f2fd" stroke="#64b5f6"/>
+  <text class="t" x="74" y="269" text-anchor="middle">连接#2</text>
+  <path d="M116,265 H136" stroke="#90a4ae"/>
+  <rect x="140" y="254" width="200" height="22" rx="4" fill="#c8e6c9"/>
+  <text class="t" x="240" y="269" text-anchor="middle" fill="#2e7d32">回答B —— 正常 ✅（独立连接）</text>
+  <text class="t" x="380" y="269" fill="#d32f2f">但链路中任一跳没转成关连接</text>
+  <text class="t" x="380" y="287" fill="#d32f2f">取消就断在那里（见动图 7/8）</text>
+
+  <text class="ft" x="20" y="312">两者都要求"逐跳透传"：入口能取消 ≠ 模型真的停了，必须端到端验证</text>
+</svg>

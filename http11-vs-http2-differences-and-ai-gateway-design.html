@@ -1,0 +1,1495 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+<meta name="viewport" content="width=device-width">
+<meta name="theme-color" content="#222"><meta name="generator" content="Hexo 8.1.2">
+<link rel="preconnect" href="https://cdnjs.cloudflare.com" crossorigin>
+  <link rel="apple-touch-icon" sizes="180x180" href="/images/apple-touch-icon-next.png">
+  <link rel="icon" type="image/png" sizes="32x32" href="/images/favicon-32x32-next.png">
+  <link rel="icon" type="image/png" sizes="16x16" href="/images/favicon-16x16-next.png">
+  <link rel="mask-icon" href="/images/logo.svg" color="#222">
+
+<link rel="stylesheet" href="/css/main.css">
+
+
+
+<link rel="stylesheet" href="/lib/@fortawesome/fontawesome-free/css/all.min.css">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/fancyapps-ui/5.0.31/fancybox/fancybox.css" integrity="sha256-gkQVf8UKZgQ0HyuxL/VnacadJ+D2Kox2TCEBuNQg5+w=" crossorigin="anonymous">
+
+<script class="next-config" data-name="main" type="application/json">{"hostname":"jiankunking.com","root":"/","images":"/images","scheme":"Mist","darkmode":false,"version":"8.27.0","exturl":false,"sidebar":{"position":"left","width_expanded":320,"width_dual_column":240,"display":"hide","padding":18,"offset":12},"hljswrap":true,"codeblock":{"theme":{"light":"default","dark":"stackoverflow-dark"},"prism":{"light":"prism","dark":"prism-dark"},"copy_button":{"enable":true,"style":"default","show_result":false},"fold":{"enable":false,"height":500},"language":false},"bookmark":{"enable":false,"color":"#222","save":"auto"},"mediumzoom":false,"lazyload":false,"pangu":false,"comments":{"style":"tabs","active":"giscus","storage":true,"lazyload":true,"nav":null,"activeClass":"giscus"},"stickytabs":false,"motion":{"enable":false,"async":false,"duration":200,"transition":{"menu_item":"fadeInDown","post_block":"fadeIn","post_header":"fadeInDown","post_body":"fadeInDown","coll_header":"fadeInLeft","sidebar":"fadeInUp"}},"i18n":{"placeholder":"搜索...","empty":"没有找到任何搜索结果：${query}","hits_time":"找到 ${hits} 个搜索结果（用时 ${time} 毫秒）","hits":"找到 ${hits} 个搜索结果"},"path":"/search.json","localsearch":{"enable":true,"top_n_per_article":1,"unescape":false,"preload":false}}</script><script src="/js/config.js" defer></script>
+
+    <meta name="description" content="对比 HTTP&#x2F;1.1 与 HTTP&#x2F;2 在编码、多路复用、队头阻塞、流控与取消上的本质差异，分析两者在 AI 网关流式请求场景中的优劣，并给出客户端→网关、网关→模型服务两跳链路的选型原则、设计要点与验收指标清单。">
+<meta property="og:type" content="article">
+<meta property="og:title" content="HTTP&#x2F;1.1 与 HTTP&#x2F;2：协议差异、AI 场景优劣与网关链路设计">
+<meta property="og:url" content="https://jiankunking.com/http11-vs-http2-differences-and-ai-gateway-design.html">
+<meta property="og:site_name" content="衣舞晨风（jiankunking）">
+<meta property="og:description" content="对比 HTTP&#x2F;1.1 与 HTTP&#x2F;2 在编码、多路复用、队头阻塞、流控与取消上的本质差异，分析两者在 AI 网关流式请求场景中的优劣，并给出客户端→网关、网关→模型服务两跳链路的选型原则、设计要点与验收指标清单。">
+<meta property="og:locale" content="zh_CN">
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+<meta property="article:published_time" content="2026-11-28T09:30:00.000Z">
+<meta property="article:modified_time" content="2026-11-28T16:00:00.000Z">
+<meta property="article:author" content="衣舞晨风（jiankunking）">
+<meta property="article:tag" content="AI Gateway">
+<meta property="article:tag" content="Gateway">
+<meta property="article:tag" content="HTTP">
+<meta property="article:tag" content="LLM">
+<meta property="article:tag" content="Network">
+<meta property="article:tag" content="Performance">
+<meta property="article:tag" content="SSE">
+<meta property="article:tag" content="TCP">
+<meta name="twitter:card" content="summary_large_image">
+
+
+
+<link rel="canonical" href="https://jiankunking.com/http11-vs-http2-differences-and-ai-gateway-design.html">
+
+
+<script class="next-config" data-name="page" type="application/json">{"sidebar":"","isHome":false,"isPost":true,"lang":"zh-CN","comments":true,"permalink":"https://jiankunking.com/http11-vs-http2-differences-and-ai-gateway-design.html","path":"http11-vs-http2-differences-and-ai-gateway-design.html","title":"HTTP/1.1 与 HTTP/2：协议差异、AI 场景优劣与网关链路设计"}</script>
+
+<script class="next-config" data-name="calendar" type="application/json">""</script>
+<title>HTTP/1.1 与 HTTP/2：协议差异、AI 场景优劣与网关链路设计 | 衣舞晨风（jiankunking）</title>
+  
+    <script async src="https://www.googletagmanager.com/gtag/js?id=G-7603QLL6LM"></script>
+  <script class="next-config" data-name="google_analytics" type="application/json">{"tracking_id":"G-7603QLL6LM","only_pageview":false,"measure_protocol_api_secret":null}</script>
+  <script src="/js/third-party/analytics/google-analytics.js" defer></script>
+
+  <script src="/js/third-party/analytics/baidu-analytics.js" defer></script>
+  <script async src="https://hm.baidu.com/hm.js?3a234fd6ba55e88f18fe2d8e55dd52c5"></script>
+
+
+
+
+
+
+
+  
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/animejs/3.2.1/anime.min.js" integrity="sha256-XL2inqUJaslATFnHdJOi9GfQ60on8Wx1C2H8DYiN1xY=" crossorigin="anonymous" defer></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/fancyapps-ui/5.0.31/fancybox/fancybox.umd.js" integrity="sha256-a+H7FYzJv6oU2hfsfDGM2Ohw/cR9v+hPfxHCLdmCrE8=" crossorigin="anonymous" defer></script>
+<script src="/js/utils.js" defer></script><script src="/js/sidebar.js" defer></script><script src="/js/next-boot.js" defer></script>
+
+  
+  <script src="/lib/hexo-generator-searchdb/dist/search.js" defer></script>
+<script src="/js/site-search.js" defer></script>
+
+
+
+
+  <script src="/js/third-party/fancybox.js" defer></script>
+
+
+
+  
+  <script async src="https://busuanzi.ibruce.info/busuanzi/2.3/busuanzi.pure.mini.js"></script>
+
+
+
+
+<script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"BlogPosting","@id":"https://jiankunking.com/http11-vs-http2-differences-and-ai-gateway-design.html#article","url":"https://jiankunking.com/http11-vs-http2-differences-and-ai-gateway-design.html","mainEntityOfPage":{"@type":"WebPage","@id":"https://jiankunking.com/http11-vs-http2-differences-and-ai-gateway-design.html"},"headline":"HTTP/1.1 与 HTTP/2：协议差异、AI 场景优劣与网关链路设计","description":"对比 HTTP/1.1 与 HTTP/2 在编码、多路复用、队头阻塞、流控与取消上的本质差异，分析两者在 AI 网关流式请求场景中的优劣，并给出客户端→网关、网关→模型服务两跳链路的选型原则、设计要点与验收指标清单。","abstract":"对比 HTTP/1.1 与 HTTP/2 在编码、多路复用、队头阻塞、流控与取消上的本质差异，分析两者在 AI 网关流式请求场景中的优劣，并给出客户端→网关、网关→模型服务两跳链路的选型原则、设计要点与验收指标清单。","image":["https://jiankunking.com/images/http11-vs-http2-differences-and-ai-gateway-design/f01-frame.svg"],"datePublished":"2026-11-28T09:30:00.000Z","dateModified":"2026-11-28T16:00:00.000Z","author":{"@id":"https://jiankunking.com/about/#person"},"publisher":{"@type":"Organization","@id":"https://jiankunking.com/#publisher","name":"衣舞晨风（jiankunking）","logo":{"@type":"ImageObject","url":"https://jiankunking.com/images/avatar/avatar.png"}},"articleSection":"Network","keywords":"AI Gateway, Gateway, HTTP, LLM, Network, Performance, SSE, TCP","inLanguage":"zh-CN","isPartOf":{"@id":"https://jiankunking.com/#website"},"breadcrumb":{"@id":"https://jiankunking.com/http11-vs-http2-differences-and-ai-gateway-design.html#breadcrumb"}},{"@type":"Person","@id":"https://jiankunking.com/about/#person","name":"衣舞晨风","alternateName":["jiankunking","衣舞晨风（jiankunking）"],"url":"https://jiankunking.com/about/","image":"https://jiankunking.com/images/avatar/avatar.png","jobTitle":"后端/架构工程师","description":"13 年后端与架构经验，先后主导 PaaS 平台、多云云原生网关与企业级 AI 网关的架构设计与生产落地，目前聚焦大模型统一接入与流量成本治理。","homeLocation":{"@type":"Place","name":"青岛，中国"},"alumniOf":{"@type":"CollegeOrUniversity","name":"山东财经大学"},"hasOccupation":{"@type":"Occupation","name":"后端与架构工程师","description":"主导 PaaS 平台、多云云原生网关与企业级 AI 网关建设，目前负责大模型统一接入与流量成本治理。"},"sameAs":["https://github.com/jiankunking","https://blog.csdn.net/jiankunking"],"knowsAbout":["AI Gateway","AI Agent Engineering","Elasticsearch","Backend Architecture","Cloud Native","System Reliability"]},{"@type":"BreadcrumbList","@id":"https://jiankunking.com/http11-vs-http2-differences-and-ai-gateway-design.html#breadcrumb","itemListElement":[{"@type":"ListItem","position":1,"name":"衣舞晨风（jiankunking）","item":"https://jiankunking.com/"},{"@type":"ListItem","position":2,"name":"Network","item":"https://jiankunking.com/categories/network/"},{"@type":"ListItem","position":3,"name":"HTTP/1.1 与 HTTP/2：协议差异、AI 场景优劣与网关链路设计","item":"https://jiankunking.com/http11-vs-http2-differences-and-ai-gateway-design.html"}]}]}</script><link rel="alternate" type="text/plain" href="/llms.txt" title="LLM content index">
+<link rel="alternate" type="text/plain" href="/llms-full.txt" title="LLM full content index"><link rel="stylesheet" href="/css/design-tokens.css">
+  <noscript>
+    <link rel="stylesheet" href="/css/noscript.css">
+  </noscript>
+<link rel="alternate" href="/atom.xml" title="衣舞晨风（jiankunking）" type="application/atom+xml">
+<meta property="og:image" content="https://jiankunking.com/images/http11-vs-http2-differences-and-ai-gateway-design/f01-frame.svg">
+<meta property="og:image:alt" content="HTTP&amp;#x2F;1.1 与 HTTP&amp;#x2F;2：协议差异、AI 场景优劣与网关链路设计">
+<meta name="twitter:image" content="https://jiankunking.com/images/http11-vs-http2-differences-and-ai-gateway-design/f01-frame.svg">
+<meta name="twitter:image:alt" content="HTTP&amp;#x2F;1.1 与 HTTP&amp;#x2F;2：协议差异、AI 场景优劣与网关链路设计">
+</head>
+
+<body itemscope itemtype="http://schema.org/WebPage">
+<a class="skip-link" href="#main">跳到主内容</a>
+  <div class="headband"></div>
+
+  <main id="main" class="main">
+    <div class="column">
+      <header class="header" itemscope itemtype="http://schema.org/WPHeader">
+<div class="site-brand-container">
+  <div class="site-nav-toggle">
+    <button type="button" class="toggle" aria-label="切换导航栏" aria-controls="site-nav" aria-expanded="false">
+      <span class="toggle-line"></span><span class="toggle-line"></span><span class="toggle-line"></span>
+    </button>
+  </div>
+  <div class="site-meta">
+    
+    <a href="/" class="brand" rel="start" aria-label="衣舞晨风（jiankunking）">
+      <i class="logo-line" aria-hidden="true"></i>
+      <p class="site-title">
+        <span class="site-title-name">衣舞晨风</span>
+        <span class="site-title-handle">jiankunking</span>
+      </p>
+      <i class="logo-line" aria-hidden="true"></i>
+    </a>
+    <p class="site-subtitle" itemprop="description">AI 网关与后端稳定性实践</p>
+    
+  </div>
+  
+    <div class="site-nav-right">
+      <button type="button" class="toggle popup-trigger" aria-label="搜索" aria-haspopup="dialog" aria-controls="site-search">
+        <i class="fa fa-search fa-fw fa-lg" aria-hidden="true"></i>
+      </button>
+    </div>
+  
+</div>
+
+
+
+
+<nav class="site-nav" id="site-nav">
+  <ul class="main-menu menu">
+    <li class="menu-item menu-item-首页"><a href="/" rel="section"><i class="fa-solid fa-home fa-fw"></i>首页</a></li>
+    <li class="menu-item menu-item-专题"><a href="/topics/" rel="section"><i class="fa-solid fa-compass fa-fw"></i>专题</a></li>
+    <li class="menu-item menu-item-归档"><a href="/archives/" rel="section"><i class="fa-solid fa-box-archive fa-fw"></i>归档</a></li>
+    <li class="menu-item menu-item-读书"><a href="/books/" rel="section"><i class="fa-solid fa-book-open fa-fw"></i>读书</a></li>
+    <li class="menu-item menu-item-英文"><a href="/en/" rel="section"><i class="fa-solid fa-language fa-fw"></i>英文</a></li>
+    <li class="menu-item menu-item-友链"><a href="/links/" rel="section"><i class="fa-solid fa-link fa-fw"></i>友链</a></li>
+    <li class="menu-item menu-item-关于"><a href="/about/" rel="section"><i class="fa-solid fa-user fa-fw"></i>关于</a></li>
+    <li class="menu-item menu-item-分类"><a href="/categories/" rel="section"><i class="fa-solid fa-folder fa-fw"></i>分类</a></li>
+    <li class="menu-item menu-item-标签"><a href="/tags/" rel="section"><i class="fa-solid fa-tags fa-fw"></i>标签</a></li>
+    
+    
+      <li class="menu-item menu-item-search">
+        <button type="button" class="popup-trigger" aria-haspopup="dialog" aria-controls="site-search"><i class="fa fa-search fa-fw" aria-hidden="true"></i>搜索
+        </button>
+      </li>
+    
+  </ul>
+</nav>
+
+
+
+
+
+</header>
+        
+  
+  <aside class="sidebar">
+
+    <div class="sidebar-inner sidebar-nav-active sidebar-toc-active">
+      <ul class="sidebar-nav">
+        <li class="sidebar-nav-toc">
+          文章目录
+        </li>
+        <li class="sidebar-nav-overview">
+          站点概览
+        </li>
+      </ul>
+
+      <div class="sidebar-panel-container">
+        <!--noindex-->
+        <div class="post-toc-wrap sidebar-panel">
+            <div class="post-toc animated"><ol class="nav"><li class="nav-item nav-level-2"><a class="nav-link" href="#0-%E9%80%9F%E8%A7%88%EF%BC%885-%E5%88%86%E9%92%9F%E8%AF%BB%E5%AE%8C%EF%BC%89"><span class="nav-number">1.</span> <span class="nav-text">0. 速览（5 分钟读完）</span></a><ol class="nav-child"><li class="nav-item nav-level-3"><a class="nav-link" href="#%E6%A0%B8%E5%BF%83%E5%B7%AE%E5%BC%82%E8%A1%A8"><span class="nav-number">1.1.</span> <span class="nav-text">核心差异表</span></a></li><li class="nav-item nav-level-3"><a class="nav-link" href="#AI-%E5%9C%BA%E6%99%AF%E4%B8%89%E6%9D%A1%E7%BB%93%E8%AE%BA"><span class="nav-number">1.2.</span> <span class="nav-text">AI 场景三条结论</span></a></li><li class="nav-item nav-level-3"><a class="nav-link" href="#%E9%93%BE%E8%B7%AF%E8%AE%BE%E8%AE%A1%E5%9B%9B%E6%9D%A1%E5%8E%9F%E5%88%99"><span class="nav-number">1.3.</span> <span class="nav-text">链路设计四条原则</span></a></li></ol></li><li class="nav-item nav-level-2"><a class="nav-link" href="#%E4%B8%80%E3%80%81%E5%BF%AB%E9%80%9F%E6%8E%8C%E6%8F%A1%EF%BC%9AHTTP-1-1-%E4%B8%8E-HTTP-2-%E7%9A%84%E6%A0%B8%E5%BF%83%E5%8C%BA%E5%88%AB"><span class="nav-number">2.</span> <span class="nav-text">一、快速掌握：HTTP&#x2F;1.1 与 HTTP&#x2F;2 的核心区别</span></a><ol class="nav-child"><li class="nav-item nav-level-3"><a class="nav-link" href="#1-1-%E6%A0%B9%E5%9B%A0%EF%BC%9A%E6%96%87%E6%9C%AC%E6%8A%A5%E6%96%87-vs-%E4%BA%8C%E8%BF%9B%E5%88%B6%E5%B8%A7%EF%BC%8C%E5%8D%95%E8%AF%B7%E6%B1%82-vs-%E5%A4%9A%E6%B5%81"><span class="nav-number">2.1.</span> <span class="nav-text">1.1 根因：文本报文 vs 二进制帧，单请求 vs 多流</span></a></li><li class="nav-item nav-level-3"><a class="nav-link" href="#1-2-%E6%B4%BE%E7%94%9F%E5%B7%AE%E5%BC%82%E4%B8%80%EF%BC%9A%E5%B9%B6%E5%8F%91%E6%A8%A1%E5%9E%8B%EF%BC%88%E4%B8%80%E5%88%87%E7%9A%84%E8%B5%B7%E7%82%B9%EF%BC%89"><span class="nav-number">2.2.</span> <span class="nav-text">1.2 派生差异一：并发模型（一切的起点）</span></a></li><li class="nav-item nav-level-3"><a class="nav-link" href="#1-3-%E6%B4%BE%E7%94%9F%E5%B7%AE%E5%BC%82%E4%BA%8C%EF%BC%9A%E9%98%9F%E5%A4%B4%E9%98%BB%E5%A1%9E%E7%9A%84%E4%BD%8D%E7%BD%AE%E5%8F%98%E4%BA%86"><span class="nav-number">2.3.</span> <span class="nav-text">1.3 派生差异二：队头阻塞的位置变了</span></a></li><li class="nav-item nav-level-3"><a class="nav-link" href="#1-4-%E6%B4%BE%E7%94%9F%E5%B7%AE%E5%BC%82%E4%B8%89%EF%BC%9A%E5%A4%B4%E9%83%A8%E5%8E%8B%E7%BC%A9%EF%BC%88HPACK%EF%BC%89"><span class="nav-number">2.4.</span> <span class="nav-text">1.4 派生差异三：头部压缩（HPACK）</span></a></li><li class="nav-item nav-level-3"><a class="nav-link" href="#1-5-%E6%B4%BE%E7%94%9F%E5%B7%AE%E5%BC%82%E5%9B%9B%EF%BC%9A%E4%B8%A4%E5%B1%82%E6%B5%81%E9%87%8F%E6%8E%A7%E5%88%B6"><span class="nav-number">2.5.</span> <span class="nav-text">1.5 派生差异四：两层流量控制</span></a></li><li class="nav-item nav-level-3"><a class="nav-link" href="#1-6-%E6%B4%BE%E7%94%9F%E5%B7%AE%E5%BC%82%E4%BA%94%EF%BC%9A%E8%BF%9E%E6%8E%A5%E7%94%9F%E5%91%BD%E5%91%A8%E6%9C%9F%E4%B8%8E%E5%8F%96%E6%B6%88"><span class="nav-number">2.6.</span> <span class="nav-text">1.6 派生差异五：连接生命周期与取消</span></a></li><li class="nav-item nav-level-3"><a class="nav-link" href="#1-7-%E5%88%86%E5%B1%82%E8%A7%86%E8%A7%92%EF%BC%9AL4-%E4%B8%8A%E4%B8%A4%E8%80%85%E7%9B%B8%E5%90%8C%EF%BC%8C%E5%B7%AE%E5%BC%82%E5%85%A8%E5%9C%A8-L7"><span class="nav-number">2.7.</span> <span class="nav-text">1.7 分层视角：L4 上两者相同，差异全在 L7</span></a></li><li class="nav-item nav-level-3"><a class="nav-link" href="#1-8-%E9%82%A3-HTTP-3-%E5%91%A2%EF%BC%9A%E8%A7%A3%E5%86%B3%E4%BA%86%E4%BB%80%E4%B9%88%EF%BC%8C%E5%8F%88%E5%BC%95%E5%85%A5%E4%BB%80%E4%B9%88"><span class="nav-number">2.8.</span> <span class="nav-text">1.8 那 HTTP&#x2F;3 呢：解决了什么，又引入什么</span></a></li></ol></li><li class="nav-item nav-level-2"><a class="nav-link" href="#%E4%BA%8C%E3%80%81AI-%E5%9C%BA%E6%99%AF%E4%B8%8B%E7%9A%84%E4%BC%98%E5%8A%A3%E5%8A%BF%E5%88%86%E6%9E%90"><span class="nav-number">3.</span> <span class="nav-text">二、AI 场景下的优劣势分析</span></a><ol class="nav-child"><li class="nav-item nav-level-3"><a class="nav-link" href="#2-1-%E5%89%8D%E6%8F%90%EF%BC%9AAI-%E6%B5%81%E5%BC%8F%E8%AF%B7%E6%B1%82%E7%9A%84%E5%85%AD%E4%B8%AA%E7%89%B9%E5%BE%81"><span class="nav-number">3.1.</span> <span class="nav-text">2.1 前提：AI 流式请求的六个特征</span></a></li><li class="nav-item nav-level-3"><a class="nav-link" href="#2-2-%E5%B9%B6%E5%8F%91%E6%A8%A1%E5%9E%8B%EF%BC%88%E5%AF%B9%E5%BA%94-1-2%EF%BC%89%E2%86%92-%E8%BF%9E%E6%8E%A5%E6%95%B0%E3%80%81%E8%B5%84%E6%BA%90%E4%B8%8E%E5%88%86%E5%B8%83"><span class="nav-number">3.2.</span> <span class="nav-text">2.2 并发模型（对应 1.2）→ 连接数、资源与分布</span></a></li><li class="nav-item nav-level-3"><a class="nav-link" href="#2-3-%E9%98%9F%E5%A4%B4%E9%98%BB%E5%A1%9E%E4%B8%8E%E6%95%85%E9%9A%9C%E5%8D%8A%E5%BE%84%EF%BC%88%E5%AF%B9%E5%BA%94-1-3%EF%BC%89%E2%86%92-%E4%B8%A2%E5%8C%85%E6%97%B6%E7%9A%84%E4%BD%93%E6%84%9F"><span class="nav-number">3.3.</span> <span class="nav-text">2.3 队头阻塞与故障半径（对应 1.3）→ 丢包时的体感</span></a></li><li class="nav-item nav-level-3"><a class="nav-link" href="#2-4-%E6%B5%81%E9%87%8F%E6%8E%A7%E5%88%B6%EF%BC%88%E5%AF%B9%E5%BA%94-1-5%EF%BC%89%E2%86%92-%E6%85%A2%E5%AE%A2%E6%88%B7%E7%AB%AF%E6%8B%96%E5%81%9C%E6%95%B4%E6%9D%A1%E8%BF%9E%E6%8E%A5"><span class="nav-number">3.4.</span> <span class="nav-text">2.4 流量控制（对应 1.5）→ 慢客户端拖停整条连接</span></a></li><li class="nav-item nav-level-3"><a class="nav-link" href="#2-5-%E7%94%9F%E5%91%BD%E5%91%A8%E6%9C%9F%E4%B8%8E%E5%8F%96%E6%B6%88%EF%BC%88%E5%AF%B9%E5%BA%94-1-6%EF%BC%89%E2%86%92-%E5%8F%96%E6%B6%88%E7%B2%BE%E5%87%86%E5%BA%A6%E4%B8%8E%E5%B9%B3%E6%BB%91%E5%8F%91%E5%B8%83"><span class="nav-number">3.5.</span> <span class="nav-text">2.5 生命周期与取消（对应 1.6）→ 取消精准度与平滑发布</span></a></li><li class="nav-item nav-level-3"><a class="nav-link" href="#2-6-%E7%BC%93%E5%86%B2%E4%B8%8E%E7%AA%97%E5%8F%A3%E8%8A%82%E5%A5%8F%EF%BC%88%E5%AE%9E%E7%8E%B0%E5%B1%82%E4%B8%BA%E4%B8%BB%EF%BC%89%E2%86%92-%E9%80%90-token-%E4%BD%93%E6%84%9F"><span class="nav-number">3.6.</span> <span class="nav-text">2.6 缓冲与窗口节奏（实现层为主）→ 逐 token 体感</span></a></li><li class="nav-item nav-level-3"><a class="nav-link" href="#2-7-%E6%9C%80%E9%9C%80%E8%A6%81%E8%AD%A6%E6%83%95%E7%9A%84%E7%BB%84%E5%90%88%EF%BC%9A%E8%BF%9E%E6%8E%A5%E5%80%BE%E6%96%9C%E6%8A%8A%E5%B0%91%E6%95%B0-worker-%E6%89%93%E6%BB%A1"><span class="nav-number">3.7.</span> <span class="nav-text">2.7 最需要警惕的组合：连接倾斜把少数 worker 打满</span></a></li><li class="nav-item nav-level-3"><a class="nav-link" href="#2-8-%E4%BC%98%E5%8A%A3%E6%B1%87%E6%80%BB"><span class="nav-number">3.8.</span> <span class="nav-text">2.8 优劣汇总</span></a></li></ol></li><li class="nav-item nav-level-2"><a class="nav-link" href="#%E4%B8%89%E3%80%81AI-%E7%BD%91%E5%85%B3%E9%93%BE%E8%B7%AF%E8%AE%BE%E8%AE%A1%E6%B3%A8%E6%84%8F%E4%BA%8B%E9%A1%B9"><span class="nav-number">4.</span> <span class="nav-text">三、AI 网关链路设计注意事项</span></a><ol class="nav-child"><li class="nav-item nav-level-3"><a class="nav-link" href="#3-1-%E5%85%88%E6%8A%8A%E9%93%BE%E8%B7%AF%E6%8B%86%E5%BC%80%EF%BC%9A%E5%85%A5%E5%8F%A3%E4%B8%8E%E4%B8%8A%E6%B8%B8%E6%98%AF%E4%B8%A4%E4%B8%AA%E7%8B%AC%E7%AB%8B%E5%86%B3%E7%AD%96"><span class="nav-number">4.1.</span> <span class="nav-text">3.1 先把链路拆开：入口与上游是两个独立决策</span></a></li><li class="nav-item nav-level-3"><a class="nav-link" href="#3-2-%E5%85%A5%E5%8F%A3%EF%BC%88%E5%AE%A2%E6%88%B7%E7%AB%AF%E2%86%92%E7%BD%91%E5%85%B3%EF%BC%89%E8%AE%BE%E8%AE%A1%E8%A6%81%E7%82%B9"><span class="nav-number">4.2.</span> <span class="nav-text">3.2 入口（客户端→网关）设计要点</span></a></li><li class="nav-item nav-level-3"><a class="nav-link" href="#3-3-%E4%B8%8A%E6%B8%B8%EF%BC%88%E7%BD%91%E5%85%B3%E2%86%92%E6%A8%A1%E5%9E%8B%E6%9C%8D%E5%8A%A1%EF%BC%89%E8%AE%BE%E8%AE%A1%E8%A6%81%E7%82%B9"><span class="nav-number">4.3.</span> <span class="nav-text">3.3 上游（网关→模型服务）设计要点</span></a></li><li class="nav-item nav-level-3"><a class="nav-link" href="#3-4-%E9%80%9A%E7%94%A8%EF%BC%9A%E6%B5%81%E5%BC%8F%E9%93%BE%E8%B7%AF%E7%9A%84%E5%9B%9B%E4%BB%B6%E4%BA%8B%EF%BC%8C%E4%B8%8E%E5%8D%8F%E8%AE%AE%E6%97%A0%E5%85%B3"><span class="nav-number">4.4.</span> <span class="nav-text">3.4 通用：流式链路的四件事，与协议无关</span></a></li><li class="nav-item nav-level-3"><a class="nav-link" href="#3-5-%E5%8D%8F%E8%AE%AE%E7%BB%84%E5%90%88%E5%86%B3%E7%AD%96"><span class="nav-number">4.5.</span> <span class="nav-text">3.5 协议组合决策</span></a></li><li class="nav-item nav-level-3"><a class="nav-link" href="#3-6-%E9%AA%8C%E6%94%B6%E6%B8%85%E5%8D%95%EF%BC%88%E6%8C%87%E6%A0%87%E4%B8%8E%E8%BE%BE%E6%A0%87%E7%BA%BF%EF%BC%89"><span class="nav-number">4.6.</span> <span class="nav-text">3.6 验收清单（指标与达标线）</span></a></li></ol></li><li class="nav-item nav-level-2"><a class="nav-link" href="#%E5%9B%9B%E3%80%81%E7%BB%93%E8%AE%BA"><span class="nav-number">5.</span> <span class="nav-text">四、结论</span></a></li><li class="nav-item nav-level-2"><a class="nav-link" href="#%E9%99%84%E4%B8%80%EF%BC%9A%E9%9D%99%E5%9B%BE%E7%B4%A2%E5%BC%95%EF%BC%88SVG-%E5%9B%BE%E7%89%87%EF%BC%8C%E5%85%B1-10-%E4%B8%AA%EF%BC%89"><span class="nav-number">6.</span> <span class="nav-text">附一：静图索引（SVG 图片，共 10 个）</span></a></li><li class="nav-item nav-level-2"><a class="nav-link" href="#%E9%99%84%E4%BA%8C%EF%BC%9A%E5%8A%A8%E5%9B%BE%E7%B4%A2%E5%BC%95%EF%BC%88SVG-%E5%8A%A8%E7%94%BB%EF%BC%8C%E5%85%B1-10-%E4%B8%AA%EF%BC%89"><span class="nav-number">7.</span> <span class="nav-text">附二：动图索引（SVG 动画，共 10 个）</span></a></li></ol></div>
+        </div>
+        <!--/noindex-->
+
+        <div class="site-overview-wrap sidebar-panel">
+          <div class="site-author animated" itemprop="author" itemscope itemtype="http://schema.org/Person">
+    <img class="site-author-image" itemprop="image" alt="衣舞晨风（jiankunking）"
+      src="/images/avatar/avatar-192.webp" decoding="async" width="96" height="96">
+  <p class="site-author-name" itemprop="name">衣舞晨风（jiankunking）</p>
+  <div class="site-description" itemprop="description">衣舞晨风（jiankunking）的工程实践博客，记录 AI 网关、APISIX / API7、Elasticsearch 和 Go 系统中的真实故障、架构取舍与性能优化，分享源码、实验和监控支撑的排查过程。</div>
+</div>
+<div class="site-state-wrap animated">
+  <nav class="site-state">
+      <div class="site-state-item site-state-posts">
+        <a href="/archives/">
+          <span class="site-state-item-count">181</span>
+          <span class="site-state-item-name">日志</span>
+        </a>
+      </div>
+      <div class="site-state-item site-state-categories">
+          <a href="/categories/">
+        <span class="site-state-item-count">32</span>
+        <span class="site-state-item-name">分类</span></a>
+      </div>
+      <div class="site-state-item site-state-tags">
+          <a href="/tags/">
+        <span class="site-state-item-count">286</span>
+        <span class="site-state-item-name">标签</span></a>
+      </div>
+  </nav>
+</div>
+  <div class="links-of-author animated">
+      <span class="links-of-author-item">
+        <a href="https://github.com/jiankunking" title="GitHub → https:&#x2F;&#x2F;github.com&#x2F;jiankunking" rel="noopener me" target="_blank"><i class="fab fa-github fa-fw"></i>GitHub</a>
+      </span>
+      <span class="links-of-author-item">
+        <a href="https://blog.csdn.net/jiankunking" title="CSDN → https:&#x2F;&#x2F;blog.csdn.net&#x2F;jiankunking" rel="noopener me" target="_blank"><i class="fab fa-stack-overflow fa-fw"></i>CSDN</a>
+      </span>
+  </div>
+  <div class="cc-license animated" itemprop="license">
+    <a href="https://creativecommons.org/licenses/by-nc-nd/4.0/deed.zh" class="cc-opacity" rel="noopener" target="_blank"><img src="https://cdnjs.cloudflare.com/ajax/libs/creativecommons-vocabulary/2020.11.3/assets/license_badges/small/by_nc_nd.svg" alt="Creative Commons" loading="lazy" decoding="async"></a>
+  </div>
+
+        </div>
+      </div>
+    </div>
+
+    
+    <div class="sidebar-inner sidebar-blogroll">
+      <div class="links-of-blogroll animated">
+        <div class="links-of-blogroll-title"><i class="fa fa-link fa-fw"></i>
+          链接
+        </div>
+        <ul class="links-of-blogroll-list">
+            <li class="links-of-blogroll-item">
+              <a href="https://blog.csdn.net/jiankunking" title="https:&#x2F;&#x2F;blog.csdn.net&#x2F;jiankunking" rel="noopener" target="_blank">CSDN博客</a>
+            </li>
+        </ul>
+      </div>
+    </div>
+  </aside>
+
+
+    </div>
+
+    <div class="main-inner post posts-expand">
+
+
+  
+
+
+<div class="post-block">
+  
+  
+
+  <article itemscope itemtype="http://schema.org/Article" class="post-content" lang="zh-CN">
+    <link itemprop="mainEntityOfPage" href="https://jiankunking.com/http11-vs-http2-differences-and-ai-gateway-design.html">
+
+    <span hidden itemprop="author" itemscope itemtype="http://schema.org/Person">
+      <meta itemprop="image" content="/images/avatar/avatar-192.webp">
+      <meta itemprop="name" content="衣舞晨风（jiankunking）">
+    </span>
+
+    <span hidden itemprop="publisher" itemscope itemtype="http://schema.org/Organization">
+      <meta itemprop="name" content="衣舞晨风（jiankunking）">
+      <meta itemprop="description" content="衣舞晨风（jiankunking）的工程实践博客，记录 AI 网关、APISIX / API7、Elasticsearch 和 Go 系统中的真实故障、架构取舍与性能优化，分享源码、实验和监控支撑的排查过程。">
+    </span>
+
+    <span hidden itemprop="post" itemscope itemtype="http://schema.org/CreativeWork">
+      <meta itemprop="name" content="HTTP&#x2F;1.1 与 HTTP&#x2F;2：协议差异、AI 场景优劣与网关链路设计 | 衣舞晨风（jiankunking）">
+      <meta itemprop="description" content="对比 HTTP&#x2F;1.1 与 HTTP&#x2F;2 在编码、多路复用、队头阻塞、流控与取消上的本质差异，分析两者在 AI 网关流式请求场景中的优劣，并给出客户端→网关、网关→模型服务两跳链路的选型原则、设计要点与验收指标清单。">
+    </span>
+      <header class="post-header">
+        <h1 class="post-title" itemprop="name headline">
+          HTTP/1.1 与 HTTP/2：协议差异、AI 场景优劣与网关链路设计
+        </h1>
+
+        <div class="post-meta-container">
+          <div class="post-meta">
+    <span class="post-meta-item">
+      <span class="post-meta-item-icon">
+        <i class="far fa-calendar"></i>
+      </span>
+      <span class="post-meta-item-text">发表于</span>
+
+      <time title="创建时间：2026-11-28 17:30:00" itemprop="dateCreated datePublished" datetime="2026-11-28T17:30:00+08:00">2026-11-28</time>
+    </span>
+    <span class="post-meta-item">
+      <span class="post-meta-item-icon">
+        <i class="far fa-calendar-check"></i>
+      </span>
+      <span class="post-meta-item-text">更新于</span>
+      <time title="修改时间：2026-11-29 00:00:00" itemprop="dateModified" datetime="2026-11-29T00:00:00+08:00">2026-11-29</time>
+    </span>
+    <span class="post-meta-item">
+      <span class="post-meta-item-icon">
+        <i class="far fa-folder"></i>
+      </span>
+      <span class="post-meta-item-text">分类于</span>
+        <span itemprop="about" itemscope itemtype="http://schema.org/Thing">
+          <a href="/categories/network/" itemprop="url" rel="index"><span itemprop="name">Network</span></a>
+        </span>
+          ，
+        <span itemprop="about" itemscope itemtype="http://schema.org/Thing">
+          <a href="/categories/ai/" itemprop="url" rel="index"><span itemprop="name">AI</span></a>
+        </span>
+    </span>
+
+  
+    <span class="post-meta-item" title="阅读次数" id="busuanzi_container_page_pv">
+      <span class="post-meta-item-icon">
+        <i class="fa-solid fa-eye"></i>
+      </span>
+      <span class="post-meta-item-text">阅读次数：</span>
+      <span id="busuanzi_value_page_pv"></span>
+    </span>
+    
+    
+  
+  
+    
+    
+  
+  <span class="post-meta-item post-content-type post-content-type--original" title="内容类型：原创">
+    <span class="post-meta-item-icon"><i class="fa-regular fa-pen-to-square" aria-hidden="true"></i></span>
+    <span>原创</span>
+  </span>
+
+
+    <span class="post-meta-break"></span>
+    <span class="post-meta-item" title="本文字数">
+      <span class="post-meta-item-icon">
+        <i class="far fa-file-word"></i>
+      </span>
+      <span class="post-meta-item-text">本文字数：</span>
+      <span>15k</span>
+    </span>
+    <span class="post-meta-item" title="阅读时长">
+      <span class="post-meta-item-icon">
+        <i class="far fa-clock"></i>
+      </span>
+      <span class="post-meta-item-text">阅读时长 &asymp;</span>
+      <span>14 分钟</span>
+    </span>
+</div>
+
+            <div class="post-description">对比 HTTP/1.1 与 HTTP/2 在编码、多路复用、队头阻塞、流控与取消上的本质差异，分析两者在 AI 网关流式请求场景中的优劣，并给出客户端→网关、网关→模型服务两跳链路的选型原则、设计要点与验收指标清单。</div>
+        </div>
+      </header>
+
+    
+    
+    
+    <div class="post-body" itemprop="articleBody">
+
+<aside class="post-reading-context" aria-label="阅读提示">
+  <a class="post-reading-context__topic" href="/topics/ai-gateway/">AI 网关工程 <span aria-hidden="true">→</span></a>
+  <p><strong>阅读范围</strong> 一条 AI 请求分两段：客户端→网关、网关→模型服务。本文讨论这两段的协议选型与问题排查；含 10 张示意图和 11 张 SVG 动图，不涉及具体网关产品的配置。</p>
+  <p><strong>先看结论</strong> 两段链路各自选型，瓶颈在哪补哪段；连接池排队、流式卡顿、取消断链换协议也解决不了，验收只看四个指标：worker CPU 分布、池等待时间、token 间隔、GPU 是否真停。</p>
+</aside>
+
+<p>HTTP/1.1 与 HTTP/2 的差别，本质是&quot;一连接一请求&quot;和&quot;一连接多流&quot;的差别。本文用这一条主线串起编码、队头阻塞、流控、取消等协议差异，推导它们在 AI 网关流式场景中的优劣，最后给出客户端→网关（入口）、网关→模型服务（上游）两跳链路的设计要点、决策流程与验收指标。</p>
+<span id="more"></span>
+<blockquote>
+<p>想快速拿结论 → 只读第 0 节；想理解原理 → 读第一、二节；要做设计 → 读第三节。文中共 10 张示意图与 10 张动图，均为 SVG，动图浏览器打开本页即可自动播放。</p>
+</blockquote>
+<hr>
+<h2 id="0-速览（5-分钟读完）">0. 速览（5 分钟读完）</h2>
+<div id="s-0"></div>
+<p><strong>一句话定位</strong>：HTTP/1.1 一条连接是一个请求的专属通道，用更多连接换并发；HTTP/2 一条连接是多条流共享的公路，用一条连接换并发。</p>
+<p>全文只有一条主线：HTTP/2 把&quot;多条连接&quot;压缩成&quot;一条连接上的多条流&quot;。<span style="color:#b91c1c"><strong>多条流共享一条连接，优势和风险都从这里来</strong></span>。连接收敛省下的资源，和共享放大的故障半径，是同一枚硬币的两面。</p>
+<h3 id="核心差异表">核心差异表</h3>
+<div class="table-scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th>差异</th>
+<th>HTTP/1.1</th>
+<th>HTTP/2</th>
+<th>后果（AI 场景；1.1 = HTTP/1.1，2 = HTTP/2）</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>编码</td>
+<td>文本报文</td>
+<td>二进制帧</td>
+<td>2 可做头部压缩、流控</td>
+</tr>
+<tr>
+<td>并发</td>
+<td>一连接一请求</td>
+<td>一连接多流</td>
+<td>2 连接数少；1.1 分布广</td>
+</tr>
+<tr>
+<td>队头阻塞</td>
+<td>协议层有</td>
+<td>协议层无，<strong>TCP 层仍有</strong></td>
+<td>2 丢包时整条连接一起卡</td>
+</tr>
+<tr>
+<td>头部压缩</td>
+<td>无</td>
+<td>HPACK</td>
+<td>2 省流量，连接越密越省</td>
+</tr>
+<tr>
+<td>流量控制</td>
+<td>仅 TCP</td>
+<td>流级 + <strong>连接级</strong></td>
+<td>2 慢消费可拖停整条连接</td>
+</tr>
+<tr>
+<td>取消单个请求</td>
+<td>只能关连接</td>
+<td><code>RST_STREAM</code></td>
+<td>2 取消精准；1.1 取消易丢</td>
+</tr>
+<tr>
+<td>平滑关闭</td>
+<td>关连接</td>
+<td><code>GOAWAY</code></td>
+<td>2 发布不断流</td>
+</tr>
+<tr>
+<td>负载分布</td>
+<td>连接多→自然铺开</td>
+<td>连接少→易集中</td>
+<td><strong>1.1 分布好；2 易倾斜</strong></td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="AI-场景三条结论">AI 场景三条结论</h3>
+<ol>
+<li>HTTP/2 省资源但集中风险，HTTP/1.1 分散但费连接，<strong>各自的优势和劣势互为代价</strong>。</li>
+<li>协议不解决容量问题。连接池排队、stream 满载（活跃流数顶到 <code>MAX_CONCURRENT_STREAMS</code> 上限）、模型慢，都会表现成&quot;首 token 慢&quot;，只看连接数和协议版本会误判。</li>
+<li>对 SSE（Server-Sent Events）流式输出两者都能用，但要分清两层：<strong>协议影响连接分布与排队方式</strong>（第一、二节）；<strong>flush、分层超时、取消透传、背压与缓冲这四件事由每一跳的实现决定</strong>，换协议也替代不了（<a href="#s-3-4">见 3.4</a>）。</li>
+</ol>
+<h3 id="链路设计四条原则">链路设计四条原则</h3>
+<ol>
+<li>一条请求过两跳：客户端→网关（下称入口）、网关→模型服务（下称上游）；两跳的协议各自选型，不必统一。</li>
+<li>把&quot;实际 TCP 连接数&quot;当作一等设计参数：它决定 worker（网关的处理进程/线程）分布、排队和故障半径。</li>
+<li>流式四件事逐跳保障，缺一跳即失效（<a href="#s-3-4">见 3.4</a>）。</li>
+<li>用指标验收，不用协议版本验收：按 worker 的 CPU 分布、池等待时间、token 间隔分布、GPU 是否真停。</li>
+</ol>
+<hr>
+<div id="s-1"></div>
+<h2 id="一、快速掌握：HTTP-1-1-与-HTTP-2-的核心区别">一、快速掌握：HTTP/1.1 与 HTTP/2 的核心区别</h2>
+<p>本节按&quot;一个根因 → 五个派生差异&quot;展开：根因是编码从文本变成二进制帧、并发从单请求变成多流，其余差异都是它的推论；<a href="#s-1-7">1.7</a> 再把这五个差异按 L4 / L7 归位。</p>
+<div id="s-1-1"></div>
+<h3 id="1-1-根因：文本报文-vs-二进制帧，单请求-vs-多流">1.1 根因：文本报文 vs 二进制帧，单请求 vs 多流</h3>
+<p><strong>HTTP/1.1</strong>（1997 年 RFC 2068，1999 年 RFC 2616 修订）是纯文本协议，一条连接同时只能处理一个请求-响应：</p>
+<figure class="highlight http"><div class="table-scroll" tabindex="0"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br></pre></td><td class="code"><pre><span class="line"><span class="keyword">GET</span> <span class="string">/v1/chat/completions</span> <span class="meta">HTTP/1.1</span></span><br><span class="line"><span class="attribute">Host</span><span class="punctuation">: </span>api.internal</span><br><span class="line"><span class="attribute">Content-Type</span><span class="punctuation">: </span>application/json</span><br><span class="line"><span class="attribute">Accept</span><span class="punctuation">: </span>text/event-stream</span><br><span class="line"></span><br><span class="line"><span class="language-json"><span class="punctuation">&#123;</span><span class="attr">&quot;model&quot;</span><span class="punctuation">:</span> <span class="string">&quot;...&quot;</span><span class="punctuation">,</span> <span class="attr">&quot;stream&quot;</span><span class="punctuation">:</span> <span class="literal"><span class="keyword">true</span></span><span class="punctuation">&#125;</span></span></span><br></pre></td></tr></table></div></figure>
+<p><strong>HTTP/2</strong>（2015 年 RFC 7540，2022 年由 RFC 9113 取代，源自 Google SPDY）不改变 HTTP 语义——方法、头字段、URI 都一样；只改了编码层：把文本报文切成二进制<strong>帧</strong>，每帧带 31 位<strong>流 ID</strong>，在一条 TCP 连接上多路复用。帧头固定 9 字节：3B 长度 + 1B 类型 + 1B 标志 + 4B（1 bit 保留位 R + 31 bit 流 ID）。</p>
+<p><a id="fig-frame"></a><img src="/images/http11-vs-http2-differences-and-ai-gateway-design/f01-frame.svg" alt="HTTP/2 帧结构（9 字节帧头，按真实位宽绘制）" loading="eager" fetchpriority="high" decoding="async" width="720" height="300"></p>
+<p>类型包括 <code>HEADERS</code>、<code>DATA</code>、<code>RST_STREAM</code>、<code>SETTINGS</code>、<code>PING</code>、<code>GOAWAY</code>、<code>WINDOW_UPDATE</code>。流 ID 是 HTTP/2 一切能力的基石：一条连接上并行的多个请求响应，各自用流 ID 区分。</p>
+<p><a id="anim-1"></a><img src="/images/http11-vs-http2-differences-and-ai-gateway-design/01-frame-interleave.svg" alt="动图 1 同一条 TCP 连接上，多个流的帧如何交织" loading="lazy" decoding="async" width="720" height="420"></p>
+<div id="s-1-2"></div>
+<h3 id="1-2-派生差异一：并发模型（一切的起点）">1.2 派生差异一：并发模型（一切的起点）</h3>
+<p><strong>HTTP/1.1</strong>：一条连接同一时刻只能处理一个请求-响应（pipelining 早已废弃），响应未结束前该连接被占用，长流式响应会把连接&quot;钉死&quot;几十秒。</p>
+<p><strong>HTTP/2</strong>：一条连接上可以同时交织多个流的帧，每个流可独立开关、发数据、中断。</p>
+<p><a id="anim-2"></a><img src="/images/http11-vs-http2-differences-and-ai-gateway-design/02-multiplexing.svg" alt="动图 2 连接模型：HTTP/1.1 单请求占用 vs HTTP/2 多流并发" loading="lazy" decoding="async" width="720" height="400"></p>
+<ul>
+<li>客户端发起的流用<strong>奇数</strong> ID，服务端发起的用<strong>偶数</strong> ID。</li>
+<li>每个流可独立打开、关闭、发数据、中断（<code>RST_STREAM</code>）。</li>
+<li>流级别取消：只中断一个请求，不影响同连接其他请求。</li>
+</ul>
+<p>连接数的多少直接决定后面所有优劣——连接多则分散、隔离、但费资源（每条连接都要完整握手、拥塞窗口 cwnd 各自从头爬、头部每个请求都要完整重发一遍）；连接少则省资源、但集中、影响面大。假设 600 个在途（已发出、尚未结束）的流式回答、每个持续 30 秒：HTTP/1.1 至少要 600 条连接，想提高并发只能继续加连接。</p>
+<p>HTTP/2 则能把 600 个回答收敛到个位数条连接。上限由 <code>MAX_CONCURRENT_STREAMS</code> 决定：它由接收方在连接建立时声明，初始无上限，<a target="_blank" rel="noopener" href="https://www.rfc-editor.org/rfc/rfc9113.html#section-6.5.2">RFC 9113 建议不低于 100</a>，主流实现取 100~250（nginx 128、Apache 100、Go 250；<a target="_blank" rel="noopener" href="https://github.com/envoyproxy/envoy/pull/40716">Envoy 2025 年起默认 1024</a>，此前不限）。按 128 算，600 在途 ≈ 5 条连接。另外，Higress 默认配置把下游 <code>maxConcurrentStreams</code> 显式定为 100，比 Envoy 的新默认值 1024 小一个量级。</p>
+<div id="s-1-3"></div>
+<h3 id="1-3-派生差异二：队头阻塞的位置变了">1.3 派生差异二：队头阻塞的位置变了</h3>
+<div class="table-scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th></th>
+<th>HTTP/1.1</th>
+<th>HTTP/2</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>协议层队头阻塞</td>
+<td><strong>有</strong>：一个响应没回，后面的请求全部排队</td>
+<td><strong>无</strong>：流之间互不等待</td>
+</tr>
+<tr>
+<td>TCP 层队头阻塞</td>
+<td>有</td>
+<td><strong>仍有</strong>：同连接任意一个包丢失，<strong>该连接上所有流</strong>都等重传</td>
+</tr>
+</tbody>
+</table></div>
+<p><a id="anim-3"></a><img src="/images/http11-vs-http2-differences-and-ai-gateway-design/03-hol-blocking.svg" alt="动图 3 队头阻塞：HTTP/1.1 协议层 vs HTTP/2 TCP 层" loading="lazy" decoding="async" width="720" height="460"></p>
+<p>HTTP/2 消除的只是协议层队头阻塞。丢包时的故障半径差异如下：</p>
+<p><a id="fig-1"></a><strong>图 1：丢包时的&quot;故障半径&quot;对比</strong></p>
+<p><img src="/images/http11-vs-http2-differences-and-ai-gateway-design/f02-fault-radius.svg" alt="图 1 丢包时的&quot;故障半径&quot;对比" loading="lazy" decoding="async" width="720" height="340"></p>
+<p>这也是 HTTP/3 改用 QUIC（每流独立重传）的直接动机。</p>
+<div id="s-1-4"></div>
+<h3 id="1-4-派生差异三：头部压缩（HPACK）">1.4 派生差异三：头部压缩（HPACK）</h3>
+<p>HTTP/1.1 每个请求都重复传大块头部；HTTP/2 用 <strong>HPACK</strong>：静态表（高频头用索引号）+ 动态表（同连接见过的键值对复用）+ Huffman 编码。</p>
+<p><a id="fig-2"></a><strong>图 2：AI 网关请求头的 HPACK 压缩过程</strong></p>
+<p><img src="/images/http11-vs-http2-differences-and-ai-gateway-design/f03-hpack.svg" alt="图 2 AI 网关请求头的 HPACK 压缩过程" loading="lazy" decoding="async" width="720" height="400"></p>
+<p>AI 请求都带鉴权头、租户头、追踪头，同批客户端反复请求，所以 HPACK 是 HTTP/2 在 AI 场景的纯收益，连接越密省得越多。</p>
+<div id="s-1-5"></div>
+<h3 id="1-5-派生差异四：两层流量控制">1.5 派生差异四：两层流量控制</h3>
+<p>流控回答一个问题：接收方还吃得下多少。做法是记账——接收方按字节发额度（credit），发送方有多少额度发多少，额度耗尽就停；接收方把数据交给上层之后，用 <code>WINDOW_UPDATE</code> 把额度还回来。HTTP/1.1 的这本账记在 TCP（L4 的接收窗口），以连接为单位、由内核维护，应用层看不见也插不上手；HTTP/2 把账搬到应用层，拆成两本：</p>
+<div class="table-scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th>记账本</th>
+<th>单位</th>
+<th>初始额度</th>
+<th>谁来还</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>TCP 接收窗口（1.1 唯一的一层）</td>
+<td>每条 TCP 连接</td>
+<td>socket 接收缓冲</td>
+<td>内核自动，应用无感</td>
+</tr>
+<tr>
+<td>HTTP/2 流级窗口</td>
+<td>每条流一个</td>
+<td><code>SETTINGS_INITIAL_WINDOW_SIZE</code>，默认 65535 字节</td>
+<td>该流的 <code>WINDOW_UPDATE</code></td>
+</tr>
+<tr>
+<td>HTTP/2 连接级窗口</td>
+<td>整条连接一个</td>
+<td>初始 65535 字节，只能用 <code>WINDOW_UPDATE</code> 调整</td>
+<td>stream 0 的 <code>WINDOW_UPDATE</code></td>
+</tr>
+</tbody>
+</table></div>
+<p><a id="anim-4"></a><img src="/images/http11-vs-http2-differences-and-ai-gateway-design/04-flow-control.svg" alt="动图 4 连接级窗口被一个慢流耗尽，该连接上所有流一起停" loading="lazy" decoding="async" width="720" height="400"></p>
+<p>四条规则决定这套记账的行为，第三条最关键——它解释了一条流的慢怎么放大成整条连接的停：</p>
+<ul>
+<li><strong>两道闸都要过</strong>：一个 DATA 帧要在流级和连接级都还有额度时才发得出去，发出后两个窗口一起扣。额度只算 DATA 的载荷，9 字节帧头不算，控制帧（<code>PING</code>、<code>RST_STREAM</code>、<code>GOAWAY</code>…）不吃额度——取消和保活信号不会被流控卡住。</li>
+<li><strong>还额度的前提是消费</strong>：接收方读走数据才发 <code>WINDOW_UPDATE</code>。发送方必须遵守对端通告的额度；接收方若不想受约束，只能把窗口开到最大（2³¹−1 字节）并在每次收到后立刻归还。</li>
+<li>连接级窗口 = 初始值 − 所有流&quot;已发出、尚未被 <code>WINDOW_UPDATE</code> 归还&quot;的字节。于是只要有一个接收端不消费某条流的数据，那批字节就一直占着总闸额度，最终整条连接上所有流一起停下来。</li>
+<li><strong>流控是逐跳的</strong>：代理不转发 <code>WINDOW_UPDATE</code>，网关两侧各自独立记账——一侧的慢消费者，会经由另一侧的连接级窗口拖住不相干的请求。</li>
+</ul>
+<p>典型触发者是慢客户端、被背压卡住的代理（背压 = 下游消费不过来、反向压住上游）、没及时读取的 SSE consumer。与队头阻塞同源：共享一条连接，就是共享一个瓶颈；HTTP/1.1 没有应用层这本账，单连接慢只影响自己。</p>
+<div id="s-1-6"></div>
+<h3 id="1-6-派生差异五：连接生命周期与取消">1.6 派生差异五：连接生命周期与取消</h3>
+<p>HTTP/2 用 <code>SETTINGS</code> 协商参数（<code>MAX_CONCURRENT_STREAMS</code>、初始窗口等），用 <code>GOAWAY</code> 平滑关闭（拒绝新流，在途流跑完），用 <code>RST_STREAM</code> 单流取消。</p>
+<p><a id="anim-5"></a><img src="/images/http11-vs-http2-differences-and-ai-gateway-design/05-lifecycle.svg" alt="动图 5 HTTP/2 连接生命周期：SETTINGS 协商 → 多路复用 → GOAWAY 平滑关闭" loading="lazy" decoding="async" width="720" height="430"></p>
+<p>其他要点：</p>
+<ul>
+<li><strong>ALPN</strong>（Application-Layer Protocol Negotiation，应用层协议协商）：TLS 握手阶段协商 <code>h2</code> / <code>http/1.1</code>，避免&quot;代理不认新协议&quot;；浏览器侧 HTTP/2 实际只跑 TLS（<code>h2</code>），明文 <code>h2c</code> 多见于内网 gRPC。</li>
+<li><strong>优先级</strong>：RFC 7540 的优先级方案已被 RFC 9113 弃用（<code>PRIORITY</code> 帧标记 deprecated），改推 RFC 9218 的简化方案；AI 网关一般不依赖它做调度。</li>
+<li><strong>服务端推送</strong>：AI 网关场景用不上，浏览器已逐步移除。</li>
+</ul>
+<div id="s-1-7"></div>
+<h3 id="1-7-分层视角：L4-上两者相同，差异全在-L7">1.7 分层视角：L4 上两者相同，差异全在 L7</h3>
+<p>把前面五个差异放回网络分层，界线很清楚：HTTP/1.1 与 HTTP/2 都跑在 TCP 上，L4 的行为——三次握手、重传、拥塞窗口（cwnd）、TCP 层队头阻塞——两者一模一样；协议差异全部发生在 L7。但 L7 的选择会反过来决定 L4 上开几条连接，于是 L4 的老问题被放大或缓解。</p>
+<p><a id="fig-3"></a><strong>图 3：L4 与 L7 的分层对比</strong></p>
+<p><img src="/images/http11-vs-http2-differences-and-ai-gateway-design/f04-layers.svg" alt="图 3 L4 与 L7 的分层对比" loading="lazy" decoding="async" width="720" height="506"></p>
+<p>把文章讨论过的问题逐个归层：</p>
+<div class="table-scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th>问题</th>
+<th>层</th>
+<th>HTTP/1.1 vs HTTP/2</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>握手与 TLS 成本、fd（文件描述符）、内存</td>
+<td>L4</td>
+<td>1 要 600 条连接，2 只要约 5 条</td>
+</tr>
+<tr>
+<td>连接分发 → worker 倾斜</td>
+<td>L4</td>
+<td>2 易倾斜，1 天然铺开</td>
+</tr>
+<tr>
+<td>TCP 丢包重传、TCP 层队头阻塞</td>
+<td>L4</td>
+<td>两者相同；但 2 单条连接上百条流，一次重传波及面更大</td>
+</tr>
+<tr>
+<td>协议层队头阻塞</td>
+<td>L7</td>
+<td>2 无，1 有</td>
+</tr>
+<tr>
+<td>HPACK 头部压缩</td>
+<td>L7</td>
+<td>仅 2</td>
+</tr>
+<tr>
+<td>连接级流控、慢客户端拖停</td>
+<td>L7</td>
+<td>仅 2 有此风险</td>
+</tr>
+<tr>
+<td>取消粒度、平滑关闭</td>
+<td>L7</td>
+<td>2 精准（RST_STREAM / GOAWAY），1 只能关连接</td>
+</tr>
+<tr>
+<td>连接池排队</td>
+<td>实现层（池以连接为单位）</td>
+<td>1 池满即排队，2 池压力小（限支持多路复用的实现）</td>
+</tr>
+<tr>
+<td>SSE 缓冲与 flush</td>
+<td>实现层</td>
+<td>与协议无关，两版同样中招</td>
+</tr>
+</tbody>
+</table></div>
+<p>同一份 600 个请求，三个决策点看到的东西完全不同：</p>
+<div class="table-scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th>决策点</th>
+<th>调度粒度</th>
+<th>HTTP/1.1</th>
+<th>HTTP/2</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>L4 LB</td>
+<td>一条 TCP 连接</td>
+<td>600 条连接 → 摊得开</td>
+<td>约 5 条连接 → 摊不开</td>
+</tr>
+<tr>
+<td>L7 代理（如 nginx）</td>
+<td>每一次请求</td>
+<td>600 个请求 → 摊得开</td>
+<td>600 条流 → <strong>照样摊得开</strong></td>
+</tr>
+<tr>
+<td>网关内部 worker</td>
+<td>accept 时认领连接</td>
+<td>600 条连接 → 摊得开</td>
+<td>约 5 条连接 → 5 个 worker 扛全部</td>
+</tr>
+</tbody>
+</table></div>
+<p>三条工程推论：</p>
+<ul>
+<li><strong>L4 负载均衡只看 TCP 四元组、按连接分发</strong>：HTTP/2 只有个位数条连接时，L4 LB 无法把流量摊开——这是入口侧倾斜的两个来源之一——另一个是网关内部的 worker 与连接绑定：连接落在哪个 worker，流量就压在谁身上。</li>
+<li><strong>L7 网关是&quot;每来一个请求，挑一次上游&quot;</strong>。HTTP/2 下一个请求就是一条流，所以 600 条流会被逐条摊到各台模型服务上——<strong>多路复用不会打破实例间的均衡</strong>，被打破的只是 L4 的按连接均衡。但实例内部的 worker 分布是另一回事：网关侧仍是那一条连接、那一个 worker 扛全部流，模型服务侧也只看到少量连接（见下条）。例外是 <code>ip_hash</code>、<code>hash</code> 这类按 key 的策略，同一客户端的请求总会落到同一上游，与协议无关。</li>
+<li><strong>网关一般是&quot;终结 HTTP/2，再对上游重新发起&quot;</strong>，多路复用不跨代理延续——这正是&quot;每一跳独立、协议只是其中一层&quot;的网络层原因。于是上游的连接形态，由网关到上游走什么协议决定。走 HTTP/1.1 + keepalive，一个在途请求占一条上游连接，600 个在途就要 600 条，入口省下的连接在上游一点没省。走 HTTP/2 才真正收敛（前提是网关的 h2 上游支持多路复用，见下表），但模型服务前面若还有 L4 LB 或 accept 分发，又会看到&quot;连接少 → 摊不开&quot;——代价是模型服务侧的 worker 会跟着倾斜。</li>
+</ul>
+<p>各网关产品的差别主要就落在后两条上，尤其&quot;网关到上游走什么协议&quot;：</p>
+<div class="table-scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th>网关</th>
+<th>内核</th>
+<th>挑上游粒度</th>
+<th>网关→上游协议</th>
+<th>上游连接池</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>nginx</td>
+<td>自研</td>
+<td>每个请求</td>
+<td>长期只有 HTTP/1.1（HTTP/2 只能走 <code>grpc_pass</code>）；1.29.4 起支持 <code>proxy_http_version 2</code>，但尚无多路复用</td>
+<td>keepalive 池，<strong>每个 worker 一份</strong></td>
+</tr>
+<tr>
+<td>Kong / APISIX</td>
+<td>OpenResty（nginx 内核）</td>
+<td>每个请求</td>
+<td>HTTP/1.1；gRPC 走 HTTP/2</td>
+<td>同 nginx，每个 worker 一份</td>
+</tr>
+<tr>
+<td>Higress</td>
+<td>Envoy</td>
+<td>每个请求（每条流）</td>
+<td>可直接配 HTTP/2（<code>backend-protocol: HTTP2</code> / <code>GRPC</code>）</td>
+<td>每个 worker 线程一份，池里跑 HTTP/2 就一连接多流</td>
+</tr>
+</tbody>
+</table></div>
+<p>这张表里三点最要紧：</p>
+<ol>
+<li><strong>挑上游的粒度谁都是逐请求</strong>——L7 的均衡不会被 HTTP/2 破坏，要看差别就看后两列。</li>
+<li><strong>上游连接池按 worker 隔离、且不能跨 worker 借用</strong>（nginx 每个 worker 进程一份，Envoy 每个 worker 线程一份；<code>keepalive N</code> 只是每个 worker 保留的空闲连接数，不是全局容量）。两个后果。<strong>HTTP/2 的&quot;收敛&quot;只是每个 worker 各自收敛</strong>：8 个 worker 对一台模型服务就是约 8 条连接，不是 1 条。好处是不会有单个 worker 独占全部上游流量；坏处是&quot;省连接&quot;省的只是每 worker 的那 N 条，而且忙的 worker 池用完只能自己新建、闲的 worker 攒的空闲连接借不出来。池里跑 HTTP/1.1 还是 HTTP/2，决定了单条连接能承载多少。</li>
+<li><strong>nginx 系（Kong / APISIX）的普通 HTTP 上游基本只走 HTTP/1.1</strong>，想用 HTTP/2 到上游基本只有 gRPC 一条路（<code>grpc_pass</code> / APISIX <code>scheme: grpc</code>）。所以这类网关上&quot;上游用 HTTP/2&quot;往往根本配不出来；要通用的 h2 上游，得换 Envoy 系（Higress）或升到 nginx 1.29.4+。但注意 1.29.4 的 h2 上游目前<a target="_blank" rel="noopener" href="https://blog.nginx.org/blog/nginx-open-source-1-29-3-and-1-29-4">不支持多路复用</a>（一条上游连接仍是一次一个请求）：拿到的是 HPACK 与帧层收益，拿不到本文最看重的&quot;连接收敛&quot;收益。</li>
+</ol>
+<div id="s-1-8"></div>
+<h3 id="1-8-那-HTTP-3-呢：解决了什么，又引入什么">1.8 那 HTTP/3 呢：解决了什么，又引入什么</h3>
+<p>HTTP/3 把传输层从 TCP 换成 QUIC（跑在 UDP 上，TLS 1.3 内建），前两版的很多争论到它这里换了位置。</p>
+<p><strong>它解决的</strong>：</p>
+<ul>
+<li><strong>TCP 层队头阻塞</strong>：QUIC 给每条流独立的序列空间，流 3 丢包只拖流 3，其他流照常交付——HTTP/2 做不到，它丢包时同连接所有流一起等重传。</li>
+<li><strong>握手与迁移</strong>：传输与 TLS 1.3 合成一次协商，新连接 1-RTT、恢复可 0-RTT；连接用 Connection ID 标识而不是四元组，客户端从 WiFi 切到 4G 连接不断。</li>
+<li><strong>抗中间盒僵化</strong>：传输状态被加密，中间设备没法按字段做假设，协议好演进。</li>
+</ul>
+<p><strong>它引入的</strong>：</p>
+<div class="table-scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th>问题</th>
+<th>具体表现</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>CPU 开销</td>
+<td>QUIC 在用户态做加密与重传，没有内核 TCP 那套成熟优化；常见估算每请求多 10%~20% CPU，高带宽场景下吞吐实测也常低于 TCP+TLS+HTTP/2（因实现差异大，以自家流量压测为准）</td>
+</tr>
+<tr>
+<td>UDP 被区别对待</td>
+<td>企业防火墙、移动运营商、公共 WiFi 常限速或丢弃 UDP 443，客户端会静默回落到 HTTP/2——配置了 HTTP/3，实际没跑多少</td>
+</tr>
+<tr>
+<td>可观测性与管控倒退</td>
+<td>没有 SYN/FIN/RST、头部几乎全加密，抓包要导出 TLS 会话密钥，生产上得改用 qlog 这类端点日志；防火墙/DPI 认不出连接生命周期，负载均衡还要按 Connection ID 路由（IETF QUIC-LB 至今是草案）</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>对 AI 网关意味着什么</strong>：本文讨论的两条链路大多在内网或专线，丢包少、客户端也不移动，HTTP/3 解决的问题在这里存在感不强，CPU 和可观测性的成本却是实打实的。内网的 AI 网关不必急着上；只有面向移动端、丢包多的公网入口，才值得用 <code>Alt-Svc</code> 同时发布 h2 与 h3，按实测流量比例再定。</p>
+<p>HTTP/3 把&quot;同连接所有流一起卡&quot;从根上挪走了，成本挪到了 CPU、UDP 可用性和可观测性上。</p>
+<hr>
+<div id="s-2"></div>
+<h2 id="二、AI-场景下的优劣势分析">二、AI 场景下的优劣势分析</h2>
+<p><a href="#s-2-1">2.1</a> 交代 AI 流式请求的流量特征，2.2–2.5 把<a href="#s-1">第一章</a>的差异逐条映射成业务影响（依次对应 1.2、1.3、1.5、1.6）；HPACK 是纯收益，不单列。<a href="#s-2-6">2.6</a>、<a href="#s-2-7">2.7</a> 不对应单一差异：前者是实现层的缓冲问题，后者是多个差异叠加出的连接倾斜。</p>
+<div id="s-2-1"></div>
+<h3 id="2-1-前提：AI-流式请求的六个特征">2.1 前提：AI 流式请求的六个特征</h3>
+<ol>
+<li><strong>单次请求极长</strong>：普通 API 毫秒级；LLM 流式回答可持续 10 秒~数分钟。</li>
+<li><strong>响应逐步产出（SSE）</strong>：首 token 等推理，之后逐 token 输出——慢生产 + 慢消费的长连接。</li>
+<li><strong>并发在途请求多</strong>：平均在途 ≈ QPS × 单次耗时。QPS=20、耗时 30 秒 → 600 个在途请求。</li>
+<li><strong>取消是常态</strong>：用户中断、超时、前端断开都要向上传递，否则 GPU 空烧。</li>
+<li><strong>超时分三层</strong>：首 token 超时、空闲（token 间隔）超时、总时长超时，是三个独立故障面。首 token 超时管&quot;发出请求 → 首 token&quot;（图 4 的 0→t2），覆盖排队、建连/复用、预填充三段；空闲超时管相邻两个 token 之间；总时长超时管全程（0→tN）。预填充（prefill）指模型读完 prompt 到吐出首 token 的那段计算。</li>
+<li><strong>请求体大</strong>：长 system prompt、多轮历史、多模态内容，头部与 body 都不小。</li>
+</ol>
+<p>补一句分层：建连超时不是第四类超时，它落在 L4（TCP/TLS 握手），是&quot;建连/复用&quot;那段的子问题，通常单独配一个上限。三个超时是 L7 的配置，但计时区间跨层：首 token 从 0 起算，本身就含 L4 的建连段，所以 HTTP/1.1 握手次数多会直接把它拉长。</p>
+<p><a id="fig-4"></a><strong>图 4：一次 AI 流式请求的时间轴与三类超时</strong></p>
+<p><img src="/images/http11-vs-http2-differences-and-ai-gateway-design/f05-timeout-axis.svg" alt="图 4 一次 AI 流式请求的时间轴与三类超时" loading="lazy" decoding="async" width="720" height="366"></p>
+<p><a id="fig-5"></a><strong>图 5：在途并发的换算（为什么&quot;QPS 不高&quot;却占满连接）</strong></p>
+<p><img src="/images/http11-vs-http2-differences-and-ai-gateway-design/f06-inflight.svg" alt="图 5 在途并发的换算（为什么&quot;QPS 不高&quot;却占满连接）" loading="lazy" decoding="async" width="720" height="330"></p>
+<div id="s-2-2"></div>
+<h3 id="2-2-并发模型（对应-1-2）→-连接数、资源与分布">2.2 并发模型（对应 <a href="#s-1-2">1.2</a>）→ 连接数、资源与分布</h3>
+<p>源于&quot;一连接一请求 vs 一连接多流&quot;：</p>
+<div class="table-scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th></th>
+<th>HTTP/1.1</th>
+<th>HTTP/2</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>AI 表现</strong></td>
+<td>600 在途 ≈ 600 连接；文件描述符、内存、握手成本高</td>
+<td>600 在途收敛到少量连接；HPACK 还能省头部</td>
+</tr>
+<tr>
+<td><strong>优势</strong></td>
+<td>连接多 → 被各 worker 均匀接收，天然铺开</td>
+<td>连接少 → 资源开销低，上游连接池不再是瓶颈（支持多路复用的实现）</td>
+</tr>
+<tr>
+<td><strong>劣势</strong></td>
+<td>上游不支持多路复用时，池容量必须 ≥ 最大并发，否则排队</td>
+<td>连接少 → 负载集中在少数 worker，易倾斜</td>
+</tr>
+</tbody>
+</table></div>
+<p><a id="anim-6"></a><img src="/images/http11-vs-http2-differences-and-ai-gateway-design/06-pool-queue.svg" alt="动图 6 HTTP/1.1 连接池排队 → 首 token 延迟被拉长" loading="lazy" decoding="async" width="720" height="440"></p>
+<p>上游用 HTTP/1.1 时，一条连接一次只能跑一个请求，池满即排队。排队直接表现为首 token 延迟：<code>首 token = 池排队等待 + 上游建立/复用 + 模型预填充</code>，前两项是协议造成的、可优化，第三项才是模型侧。</p>
+<p>监控上只看到&quot;首 token 慢&quot;，容易误以为模型变慢了；验证方法是看池占用率和池等待时间（acquire wait）。</p>
+<p>HTTP/1.1 还有一个隐性代价：它没有&quot;取消这一个请求&quot;的协议原语，取消只能靠&quot;关连接&quot;表达，信号在多跳链路上容易丢——连同发布差异一起放到 <a href="#s-2-5">2.5</a>。</p>
+<h3 id="2-3-队头阻塞与故障半径（对应-1-3）→-丢包时的体感">2.3 队头阻塞与故障半径（对应 <a href="#s-1-3">1.3</a>）→ 丢包时的体感</h3>
+<p>根子是&quot;连接共享 TCP&quot;：</p>
+<div class="table-scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th></th>
+<th>HTTP/1.1</th>
+<th>HTTP/2</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>丢包影响面</strong></td>
+<td>只有那条连接上的回答卡</td>
+<td>该连接上所有回答一起卡</td>
+</tr>
+<tr>
+<td><strong>监控特征</strong></td>
+<td>随机单点变差</td>
+<td><strong>成批</strong>首 token / token 间隔同时变差</td>
+</tr>
+<tr>
+<td><strong>网络好时</strong></td>
+<td>无差别</td>
+<td>无差别</td>
+</tr>
+<tr>
+<td><strong>网络有丢包时</strong></td>
+<td><a href="#fig-1">隔离更好（图 1）</a></td>
+<td>体感劣于 1.1，丢包越密越明显</td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="2-4-流量控制（对应-1-5）→-慢客户端拖停整条连接">2.4 流量控制（对应 <a href="#s-1-5">1.5</a>）→ 慢客户端拖停整条连接</h3>
+<p>慢消费的客户端或被背压卡住的代理不发 <code>WINDOW_UPDATE</code>，窗口耗尽后<a href="#anim-4">同连接所有流一起停（动图 4）</a>。HTTP/1.1 没有这层应用记账，慢消费只拖慢它自己那条连接，不存在&quot;一条流慢、全连接陪葬&quot;的放大。</p>
+<div id="s-2-5"></div>
+<h3 id="2-5-生命周期与取消（对应-1-6）→-取消精准度与平滑发布">2.5 生命周期与取消（对应 <a href="#s-1-6">1.6</a>）→ 取消精准度与平滑发布</h3>
+<p>流是独立实体，由此派生出取消与发布两组差异：</p>
+<div class="table-scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th></th>
+<th>HTTP/1.1</th>
+<th>HTTP/2</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>取消</strong></td>
+<td>只能关连接，<a href="#anim-7">多跳易丢（动图 7）</a></td>
+<td><code>RST_STREAM</code> 只停这一流，其他流不受影响</td>
+</tr>
+<tr>
+<td><strong>发布</strong></td>
+<td>需精确排空，否则砍断在途生成</td>
+<td><code>GOAWAY</code> 拒新流、放走在途流，发布不断流</td>
+</tr>
+<tr>
+<td><strong>风险</strong></td>
+<td>取消丢了 → GPU 空烧</td>
+<td>取消链路要逐跳透传，断一跳 GPU 就空烧</td>
+</tr>
+</tbody>
+</table></div>
+<p>HTTP/1.1 的取消容易丢，根子是它没有&quot;取消这一个请求&quot;的协议原语，取消只能靠&quot;关连接&quot;这个副作用来表达。信号要沿链路一跳传一跳，两个常见断点：</p>
+<ul>
+<li>异步架构里，断开事件与执行单元解耦，处理协程根本收不到；</li>
+<li>调用方为省一次建连，把上游响应读完、再把连接还回连接池，于是不主动关。</li>
+</ul>
+<p>任一断点存在，模型就继续生成。关连接本身是安全的——本请求独占正在使用的那条上游连接，关它不影响池里的其他请求——问题在于<strong>没人去关</strong>。</p>
+<p><a id="anim-7"></a><img src="/images/http11-vs-http2-differences-and-ai-gateway-design/07-cancel-lost.svg" alt="动图 7 HTTP/1.1 的取消为什么容易丢：没有&quot;只取消这一个请求&quot;的原语" loading="lazy" decoding="async" width="720" height="420"></p>
+<p><a id="fig-6"></a><strong>图 6：流级取消 vs 连接级取消</strong></p>
+<p><img src="/images/http11-vs-http2-differences-and-ai-gateway-design/f07-cancel-granularity.svg" alt="图 6 流级取消 vs 连接级取消" loading="lazy" decoding="async" width="720" height="320"></p>
+<p>流级取消只是入口能力，必须验证整条链路：客户端 <code>RST_STREAM</code> → 网关感知 → 中断对上游的流 → 模型服务真正停止生成，四步缺一不可。HTTP/2 下&quot;连接还在、状态正常&quot;反而让断链更隐蔽。</p>
+<p><a id="anim-8"></a><img src="/images/http11-vs-http2-differences-and-ai-gateway-design/08-cancel.svg" alt="动图 8 取消信号必须逐跳打通，才能真正停下 GPU" loading="lazy" decoding="async" width="720" height="380"></p>
+<div id="s-2-6"></div>
+<h3 id="2-6-缓冲与窗口节奏（实现层为主）→-逐-token-体感">2.6 缓冲与窗口节奏（实现层为主）→ 逐 token 体感</h3>
+<p>这一条主体与协议版本无关，取决于中间每一跳的实现：任一跳的缓冲没关，逐 token 输出就会被攒成一批再发——首 token 指标可能正常，但&quot;打字机效果&quot;消失。此外 HTTP/2 还多一个流控窗口的发放节奏变量，窗口补发慢时，token 也会成组出现。体感是否流畅必须端到端实测。</p>
+<p><a id="anim-9"></a><img src="/images/http11-vs-http2-differences-and-ai-gateway-design/09-sse-buffer.svg" alt="动图 9 代理缓冲如何把流畅输出变成成批卡顿" loading="lazy" decoding="async" width="720" height="400"></p>
+<div id="s-2-7"></div>
+<h3 id="2-7-最需要警惕的组合：连接倾斜把少数-worker-打满">2.7 最需要警惕的组合：连接倾斜把少数 worker 打满</h3>
+<p>源于&quot;一连接多流 + worker 与连接绑定&quot;，这是 AI 网关&quot;CPU 打满&quot;最常见的原因。绑定的意思是：worker（网关的处理进程/线程，内部跑一个单线程事件循环）在 accept 那一刻认领连接，此后这条连接上的所有帧都由它处理到关闭，中途不迁移。</p>
+<p>于是&quot;600 在途 ≈ 5 条连接&quot;的另一面是：这 5 条连接落在哪个 worker，全部流量就压在谁身上。</p>
+<p><a id="anim-10"></a><img src="/images/http11-vs-http2-differences-and-ai-gateway-design/10-worker-skew.svg" alt="动图 10 连接集中 → 少数 worker 打满（总 CPU 却看似正常）" loading="lazy" decoding="async" width="720" height="500"></p>
+<p>还有一个放大因素：一个 worker 是单线程事件循环，它名下所有流的读写、flush、定时器都挤在这一个线程上；AI 流式响应是&quot;长连接 + 高频小写入&quot;，每个 token 的 flush 都要占一次事件循环——所以<strong>活跃 stream 数比请求数更能预测 worker CPU</strong>，只盯请求数会严重低估。</p>
+<p>关键结论：同一份流量下，HTTP/2 的突出问题首先是<span style="color:#b91c1c"><strong>分布不均</strong></span>：总量只贵几个百分点（见下），分布失衡时看平均值永远是&quot;还没满&quot;，但最忙的 worker 已经在排队、延迟开始上升。</p>
+<p>还有一种隐蔽的排队——单连接 stream 满载。stream 即&quot;流&quot;（HTTP/2 的多路复用单位），满载指条数顶到 <code>MAX_CONCURRENT_STREAMS</code> 上限（<a href="#fig-7">图 7</a> 为示意取 100）。这时新请求只有两条路：要么在池里新建一条连接（付建连/TLS 成本，但延迟可控），要么等某条流结束（首 token 延迟直接加上排队时间）。</p>
+<p><a id="fig-7"></a><strong>图 7：stream 满载后的两条路径</strong></p>
+<p><img src="/images/http11-vs-http2-differences-and-ai-gateway-design/f08-stream-saturation.svg" alt="图 7 stream 满载后的两条路径" loading="lazy" decoding="async" width="720" height="320"></p>
+<p><strong>为什么 nginx 系更容易打满单 worker</strong></p>
+<p>上面的倾斜对所有&quot;连接绑定 worker&quot;的内核都成立，nginx 系（含 OpenResty / APISIX / Kong）有三个放大器：</p>
+<ul>
+<li><strong>认领即绑死</strong>：worker 是单线程进程，连接被 accept 后就归它到底，哪怕它已经忙不过来，调度器也不会把连接挪走——没有 work stealing。</li>
+<li><strong>Lua 协程是协作式的</strong>：APISIX / Kong 的插件跑在 worker 的事件循环里，所有协程共用一个线程，一段同步代码就让整个 worker 停摆。OpenResty <a target="_blank" rel="noopener" href="https://blog.openresty.com/cn/xray-lua-io/">官方记录过一个生产案例</a>：单 worker 只跑到 227~286 RPS，20 秒内抓到 43952 次事件循环阻塞、单次最长 75 毫秒——那期间它名下所有连接一起变慢。</li>
+<li><strong><code>worker_cpu_affinity</code> 是双刃剑</strong>：绑核换来缓存局部性和稳定延迟，代价是倾斜被固化（那个核 100%、其余闲着）；不绑核则 worker 被 OS 迁来迁去，上下文切换本身也是浪费。</li>
+</ul>
+<p>于是 <strong>nginx 系 + HTTP/2 + 少数客户端</strong>是最容易出事的组合：极端情况一条 HTTP/2 长连接就是 1 个 worker 扛全部，而每条流又是长 SSE，高频 flush 全压在同一个事件循环上。</p>
+<p><strong>HTTP/2 的 CPU 单价有多高</strong></p>
+<p>倾斜之外，HTTP/2 本身也比 HTTP/1.1 贵。<a target="_blank" rel="noopener" href="https://we-amp.com/writing/envoy-connection-cpu-cost/">实测数据</a>（Envoy 1.40.2，2026-11，单机环回）：HTTP/2 到上游比 HTTP/1.1 多约 5% CPU/请求，上游 TLS 再加约 3%，代理间开 mTLS 两跳合计再加约 6%。大头是 HPACK——每一跳都要解码再重编码，profile 里它绝对主导。所以 codec 的选型直接决定 CPU：Envoy 从 v1.34 起默认换成 Google 的 oghttp2，<a target="_blank" rel="noopener" href="https://apoxy.dev/blog/oghttp2-vs-nghttp2">因 CPU 回归</a>（实测比 nghttp2 慢 15%~25% RPS/核）在 v1.37 回滚为 nghttp2——上生产前确认走的是哪个实现（开关 <code>envoy.reloadable_features.http2_use_oghttp2</code>）。</p>
+<p><strong>换内核能缓解多少</strong></p>
+<p>一样会倾斜。Envoy 的 worker 线程同样&quot;连接绑定不迁移&quot;（官方原话：once a connection is accepted on a worker, it never leaves that worker），差别在天花板：单 worker 是 C++、没有 Lua 同步阻塞这个放大器，能扛的并发高得多，还有 <code>connection_balance_config.exact_balance</code> 这个官方兜底。Go / Rust 系（Bifrost / agentgateway）用协程或任务调度，没有&quot;连接绑 worker&quot;这一层，不存在 nginx 式的倾斜；但单条连接的帧处理仍会落在某个执行单元上，per-worker 的监控口径不变。选型先看功能匹配度，再看它怎么对待&quot;长连接 + 高频小写入&quot;。</p>
+<p><strong>怎么缓解：连接分散是根本，其余是缓解</strong></p>
+<p>nginx 的 accept 分发机制已经演进三代（accept_mutex → SO_REUSEPORT → EPOLLEXCLUSIVE），但都只在<strong>认领的那一刻</strong>生效，连接一旦归了某个 worker 就不再迁移——accept 层调优帮不上忙。<strong>让连接分散是根本</strong>（入口 LB 多开连接、客户端侧多维持连接）；加 worker 只能让分配更公平，CPU 总量不会因此变多，机器核数固定时加到超过核数，反而会因上下文切换变差。次一级的手段是把重活移出 worker，Envoy 系还有 listener 连接均衡可借——具体动作与 per-worker 监控要求统一见 <a href="#s-3-2">3.2</a>。</p>
+<div id="s-2-8"></div>
+<h3 id="2-8-优劣汇总">2.8 优劣汇总</h3>
+<p>逐项对比见 <a href="#s-1-7">1.7 归层表</a>与<a href="#s-0">速览总表</a>，净结论是：<strong>1.1 赢在分布、隔离与排查简单（文本可读、抓包直白）；2 赢在省连接、少排队、流级取消与平滑发布；HPACK 是 2 的纯收益。</strong> 例外别忘了：&quot;池不再是瓶颈&quot;只在支持多路复用的 h2 上游上成立（<a href="#s-1-7">见 1.7</a>）。</p>
+<p>按瓶颈选型，四个判断留作速查，具体动作<a href="#s-3-5">见 3.5</a>：</p>
+<div class="table-scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th>现象</th>
+<th>判断</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>入口&quot;少数 worker 打满、总 CPU 没满&quot;？</td>
+<td>连接倾斜，不是协议问题</td>
+</tr>
+<tr>
+<td>上游&quot;池占用率高、acquire wait 长&quot;？</td>
+<td>池容量不足</td>
+</tr>
+<tr>
+<td>网络丢包明显 / 慢客户端多？</td>
+<td>1.1 的隔离反而是优点</td>
+</tr>
+<tr>
+<td>发布会砍断在途生成？</td>
+<td>2 的 GOAWAY 是优点</td>
+</tr>
+</tbody>
+</table></div>
+<hr>
+<div id="s-3"></div>
+<h2 id="三、AI-网关链路设计注意事项">三、AI 网关链路设计注意事项</h2>
+<p>第二章讲清取舍，本章把它落成可执行的检查表：入口 3 条、上游 5 条、通用 4 件事，再加决策流程与验收清单。</p>
+<div id="s-3-1"></div>
+<h3 id="3-1-先把链路拆开：入口与上游是两个独立决策">3.1 先把链路拆开：入口与上游是两个独立决策</h3>
+<p><a id="fig-8"></a><strong>图 8：AI 网关两条链路的独立选型</strong></p>
+<p><img src="/images/http11-vs-http2-differences-and-ai-gateway-design/f09-two-links.svg" alt="图 8 AI 网关两条链路的独立选型" loading="lazy" decoding="async" width="720" height="404"></p>
+<p>典型组合：客户端→网关用 HTTP/1.1 或 HTTP/2 都行（前提是入口连接充足、分散），网关→模型服务用 HTTP/2（省连接、可平滑发布）。上游连接变少是有代价的：实例之间仍是逐请求摊开的（网关每收到一个请求就挑一次上游），但模型服务自己的入口侧只看到少量连接，<strong>等于把 2.7 的倾斜搬到下一段</strong>——它的 worker 分布要一并验收。中间每一跳都是独立的实现，协议只是其中一层。</p>
+<div id="s-3-2"></div>
+<h3 id="3-2-入口（客户端→网关）设计要点">3.2 入口（客户端→网关）设计要点</h3>
+<div class="table-scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th>#</th>
+<th>要点</th>
+<th>为什么</th>
+<th>落地动作</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1</td>
+<td>保证实际连接数充足且分散</td>
+<td><a href="#anim-10">连接决定 worker 分布（动图 10）</a></td>
+<td>入口 LB 逐连接/逐源分发；避免对 HTTP/2 只维护几条汇聚连接</td>
+</tr>
+<tr>
+<td>2</td>
+<td>按 worker 维度监控</td>
+<td><a href="#anim-10">总 CPU 会掩盖倾斜（动图 10）</a></td>
+<td>采集每 worker 的 CPU、连接数、活跃 stream、请求量，设倾斜告警</td>
+</tr>
+<tr>
+<td>3</td>
+<td>不要只看连接数判断健康</td>
+<td><a href="#fig-7">stream 满载也排队（图 7）</a></td>
+<td>同时采集活跃 stream 数 / <code>MAX_CONCURRENT_STREAMS</code> 比例</td>
+</tr>
+</tbody>
+</table></div>
+<p>连接数实在上不去时（客户端就是长连接），有个现成手段：<strong>listener 连接均衡</strong>。Envoy 的 <code>connection_balance_config.exact_balance</code> 会把已 accept 的连接强制摊到各 worker。官方文档明确说它&quot;should be used when there are a small number of connections that rarely cycle&quot;——少量且几乎不更换的连接，正是 HTTP/2 少连接场景。nginx 系（Kong/APISIX）没有对应机制；<code>reuseport</code> 只在连接多时才分得均匀，管不了几条长连接。</p>
+<p>还有一条属于网关自身：<strong>把重活移出 worker</strong>。OpenResty / Lua 里的同步代码（重计算、文件 I/O、阻塞系统调用）会卡住整个 worker 的事件循环，它名下所有连接一起变慢；用 <code>ngx.run_worker_thread()</code> 丢线程池，或改 C 模块。</p>
+<p>流式四件事是每一跳的共同底座，入口这一跳同样要做实（<a href="#s-3-4">见 3.4</a>）。</p>
+<div id="s-3-3"></div>
+<h3 id="3-3-上游（网关→模型服务）设计要点">3.3 上游（网关→模型服务）设计要点</h3>
+<div class="table-scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th>#</th>
+<th>要点</th>
+<th>为什么</th>
+<th>落地动作</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1</td>
+<td>连接池按&quot;在途并发&quot;算容量</td>
+<td><a href="#fig-5">在途 ≈ QPS × 耗时（图 5）</a></td>
+<td>池大小 ≥ 预期在途并发，而不是 ≥ QPS</td>
+</tr>
+<tr>
+<td>2</td>
+<td>监控池等待时间，不只看连接数</td>
+<td><a href="#anim-6">排队伪装成&quot;模型慢&quot;（动图 6）</a></td>
+<td>采集 acquire wait、池占用率；池占用率 &gt; 80% 或 acquire wait P99 超过首 token 的 5% 就告警</td>
+</tr>
+<tr>
+<td>3</td>
+<td>优先考虑上游用 HTTP/2</td>
+<td>连接不再是瓶颈 + <code>GOAWAY</code> 平滑发布</td>
+<td>前提：确认模型服务支持且 SSE flush、并发流上限、取消行为正常（各网关产品到上游的协议支持<a href="#s-1-7">见 1.7</a>）；nginx 1.29.4 的 h2 上游尚无多路复用、不收敛连接。代价是模型服务侧 worker 会倾斜，要一并验收</td>
+</tr>
+<tr>
+<td>4</td>
+<td>若保持 HTTP/1.1，必须扩容池</td>
+<td>一连接一请求，池满即排队</td>
+<td>池不够时先扩池，再判断模型侧</td>
+</tr>
+<tr>
+<td>5</td>
+<td>验证 GOAWAY 发布流程</td>
+<td>滚动发布不砍断在途生成</td>
+<td>发布期间确认在途生成跑完、无新增连接被拒</td>
+</tr>
+</tbody>
+</table></div>
+<p>上游这一跳同理，取消必须一路透传到模型服务才算数。</p>
+<p>两条补充，决定&quot;上游倾向 HTTP/2&quot;的边界：</p>
+<ul>
+<li><strong>为什么上游可以放弃 1.1 的隔离优势</strong>：1.1 赢在三件事——丢包只影响单条连接、故障半径小、慢客户端拖不垮别的请求。这三条在上游侧价值都不大：上游多在内网或专线，丢包率低；网关是快消费者、读得动；即便丢包，受影响的也只是网关到模型这一段，网关可以换连接重试。</li>
+<li><strong>一条硬边界</strong>：这条链路若还要跑 <strong>WebSocket</strong>（语音、双向实时），上游得留 HTTP/1.1。WebSocket 依赖 HTTP/1.1 的 <code>Upgrade</code> 机制，HTTP/2 没有；它在 HTTP/2 上要走 RFC 8441 的 Extended CONNECT，代理支持不齐。NGINX Ingress 也明确要求 WebSocket 服务走 HTTP/1.1。</li>
+</ul>
+<div id="s-3-4"></div>
+<h3 id="3-4-通用：流式链路的四件事，与协议无关">3.4 通用：流式链路的四件事，与协议无关</h3>
+<p>这四件事在每一跳都要成立，任何一跳不满足，协议再新也白搭：</p>
+<div class="table-scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th>每一跳都必须满足</th>
+<th>要求</th>
+<th>落地与常见断点</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>逐 token flush</td>
+<td>不攒批：首 token 快、token 间隔均匀</td>
+<td><a href="#anim-9">攒批破坏体感（动图 9）</a>：逐跳确认 flush/禁用缓冲（1.1 与 2 都要关），测 token 间隔 P99</td>
+</tr>
+<tr>
+<td>分层超时</td>
+<td>首 token / 空闲 / 总时长 三套</td>
+<td><a href="#fig-4">三类超时是三个故障面（图 4）</a>：别用一个超时兜底，分别配置、分别告警</td>
+</tr>
+<tr>
+<td>取消透传</td>
+<td>客户端→网关→模型→GPU 全通</td>
+<td><a href="#anim-8">任一跳吞掉就 GPU 空烧（动图 8）</a>：客户端断开 → 网关中断上游流 → 模型服务停调度，断在最后一跳就是 GPU 空烧</td>
+</tr>
+<tr>
+<td>背压与缓冲</td>
+<td>慢消费者不能拖停共享连接</td>
+<td><a href="#anim-4">慢流耗尽连接级窗口（动图 4）</a>：慢消费客户端不发 <code>WINDOW_UPDATE</code> 会拖停同连接所有流</td>
+</tr>
+</tbody>
+</table></div>
+<p>任一跳缺失 ⇒ 用户看到&quot;卡顿 / 超时 / GPU 空烧&quot;，而监控显示&quot;请求成功&quot;。</p>
+<div id="s-3-5"></div>
+<h3 id="3-5-协议组合决策">3.5 协议组合决策</h3>
+<p>入口和上游分开决策，先入口、后上游，两组问题互不牵制。</p>
+<p><strong>入口（客户端→网关）按顺序问三个问题：</strong></p>
+<ol>
+<li><strong>是否出现&quot;少数 worker 打满、总 CPU 没满&quot;？</strong>
+<ul>
+<li>是 → 先调连接分布（加连接、改入口 LB 分发），暂不换协议，处置完回到本问题</li>
+<li>否 → 进入第 2 步</li>
+</ul>
+</li>
+<li><strong>网络是否丢包明显 / 慢客户端多？</strong>
+<ul>
+<li>是 → 入口保持 HTTP/1.1（隔离优势）；若同时还要求精准单请求取消，就是硬取舍——1.1 的取消易丢、2 的故障半径大，按业务优先级二选一，没有两全</li>
+<li>否 → 进入第 3 步</li>
+</ul>
+</li>
+<li><strong>是否需要精准单请求取消？</strong>
+<ul>
+<li>是 → 入口用 HTTP/2（<code>RST_STREAM</code> 只停这一流），前提是取消链路逐跳打通（<a href="#s-2-5">见 2.5</a>）</li>
+<li>否 → 两者皆可，按倾斜承受度定：能接受&quot;少数 worker 承载多数流量&quot;（非关键环境）可直接上 HTTP/2（省资源）；不能接受（生产默认）就先保证入口连接数分散、开 worker 倾斜告警，再上 HTTP/2</li>
+</ul>
+</li>
+</ol>
+<p><strong>上游（网关→模型服务）看两件事，与入口独立：</strong></p>
+<ol>
+<li><strong>是否出现&quot;池占用率高、acquire wait 长&quot;？</strong>
+<ul>
+<li>是 → 先扩池；若连接数已到极限 → 上游换 HTTP/2（先确认 h2 上游支持多路复用，<a href="#s-1-7">见 1.7</a>）</li>
+<li>否 → 进入第 2 步</li>
+</ul>
+</li>
+<li><strong>滚动发布会砍断在途生成？</strong>
+<ul>
+<li>是 → 上游用 HTTP/2，靠 <code>GOAWAY</code> 拒新流、放走在途流</li>
+<li>否 → 上游维持现状，或按 <a href="#s-3-3">3.3</a> 的条件评估是否换 HTTP/2</li>
+</ul>
+</li>
+</ol>
+<div id="s-3-6"></div>
+<h3 id="3-6-验收清单（指标与达标线）">3.6 验收清单（指标与达标线）</h3>
+<div class="table-scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th>验收项</th>
+<th>指标</th>
+<th>达标标准</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>分布</td>
+<td>每 worker CPU / 连接数 / 活跃 stream</td>
+<td>最忙 : 最闲 &lt; 2（最闲接近 0 时看绝对差；起始值，可按业务收紧）</td>
+</tr>
+<tr>
+<td>排队</td>
+<td>上游连接池 acquire wait、stream 满载率（<strong>按 worker 看</strong>）</td>
+<td>acquire wait P99 &lt; 首 token P99 的 5%，无持续满载</td>
+</tr>
+<tr>
+<td>首 token</td>
+<td>P50 / P99 首 token 延迟</td>
+<td>能拆到三项（池排队 + 建连/复用 + 模型预填充），协议项（池排队 + 建连/复用）占比 &lt; 10%</td>
+</tr>
+<tr>
+<td>体感</td>
+<td>token 间隔 P50 / P99</td>
+<td>无周期性&quot;攒批到达&quot;（间隔 P99 / P50 &lt; 3）</td>
+</tr>
+<tr>
+<td>取消</td>
+<td>客户端停止后 GPU 利用率 / 模型服务日志</td>
+<td>生成真正停止，非仅 HTTP 状态正常</td>
+</tr>
+<tr>
+<td>故障</td>
+<td>丢包注入下同连接多请求表现</td>
+<td>影响面符合预期（1.1 隔离在单连接内，或 2 的共享范围可接受）</td>
+</tr>
+</tbody>
+</table></div>
+<p>表里数字是起始阈值，按业务基线收紧，判断以趋势与占比为准。六项里，分布、排队、体感、取消四项是核心，首 token 与故障两行用于定位问题。图 9 的三项验证对应 flush、分层超时、取消透传；背压与缓冲不单列，它出问题时表现为体感或排队。</p>
+<p><a id="fig-9"></a><strong>图 9：网关 CPU 打满的排查决策流程</strong></p>
+<p><img src="/images/http11-vs-http2-differences-and-ai-gateway-design/f10-troubleshoot.svg" alt="图 9 网关 CPU 打满的排查决策流程" loading="lazy" decoding="async" width="720" height="620"></p>
+<p>图里四条诊断路径最后汇到同一个框：<strong>无论从哪条路进来（连接倾斜 / 处理量 / 池排队 / stream 满载），查清原因、做完对应处置之后，都要补齐同一组三项验证</strong>——三类超时、流式体感（token 间隔）、取消链路（客户端停止后 GPU 是否真停）。这是排障收尾的固定动作。</p>
+<hr>
+<div id="s-4"></div>
+<h2 id="四、结论">四、结论</h2>
+<ol>
+<li>没有全面更优的协议：瓶颈在分布、隔离与排查选 1.1，在连接数、取消精度与平滑发布选 2。</li>
+<li>容量与体验问题协议解决不了，会伪装成&quot;模型变慢&quot;或&quot;请求成功但体验差&quot;：<span style="color:#b91c1c"><strong>按指标定位，不按协议版本归因</strong></span>（指标清单<a href="#s-3-6">见 3.6</a>）。</li>
+<li>链路设计落成三件事：两跳独立选型、把实际 TCP 连接数当一等参数、流式四件事逐跳保障（<a href="#s-3-1">3.1</a>–<a href="#s-3-4">3.4</a>）。</li>
+<li>四项验收指标全过，协议选型才算成功（<a href="#s-3-6">见 3.6</a>）。</li>
+</ol>
+<hr>
+<h2 id="附一：静图索引（SVG-图片，共-10-个）">附一：静图索引（SVG 图片，共 10 个）</h2>
+<div class="table-scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th>图号</th>
+<th>主题</th>
+<th>章节</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>（帧结构）</td>
+<td><a href="#fig-frame">HTTP/2 帧结构（9 字节帧头，按真实位宽绘制）</a></td>
+<td><a href="#s-1-1">1.1</a></td>
+</tr>
+<tr>
+<td>图 1</td>
+<td><a href="#fig-1">丢包时的&quot;故障半径&quot;对比</a></td>
+<td><a href="#s-1-3">1.3</a></td>
+</tr>
+<tr>
+<td>图 2</td>
+<td><a href="#fig-2">AI 网关请求头的 HPACK 压缩过程</a></td>
+<td><a href="#s-1-4">1.4</a></td>
+</tr>
+<tr>
+<td>图 3</td>
+<td><a href="#fig-3">L4 与 L7 的分层对比</a></td>
+<td><a href="#s-1-7">1.7</a></td>
+</tr>
+<tr>
+<td>图 4</td>
+<td><a href="#fig-4">一次 AI 流式请求的时间轴与三类超时</a></td>
+<td><a href="#s-2-1">2.1</a></td>
+</tr>
+<tr>
+<td>图 5</td>
+<td><a href="#fig-5">在途并发的换算（为什么&quot;QPS 不高&quot;却占满连接）</a></td>
+<td><a href="#s-2-1">2.1</a></td>
+</tr>
+<tr>
+<td>图 6</td>
+<td><a href="#fig-6">流级取消 vs 连接级取消</a></td>
+<td><a href="#s-2-5">2.5</a></td>
+</tr>
+<tr>
+<td>图 7</td>
+<td><a href="#fig-7">stream 满载后的两条路径</a></td>
+<td><a href="#s-2-7">2.7</a></td>
+</tr>
+<tr>
+<td>图 8</td>
+<td><a href="#fig-8">AI 网关两条链路的独立选型</a></td>
+<td><a href="#s-3-1">3.1</a></td>
+</tr>
+<tr>
+<td>图 9</td>
+<td><a href="#fig-9">网关 CPU 打满的排查决策流程</a></td>
+<td><a href="#s-3-6">3.6</a></td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="附二：动图索引（SVG-动画，共-10-个）">附二：动图索引（SVG 动画，共 10 个）</h2>
+<blockquote>
+<p>动图以 SVG + SMIL 动画实现，已按出现顺序内嵌在正文对应位置；纯文本终端中仅显示链接。</p>
+</blockquote>
+<div class="table-scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th>动图</th>
+<th>内容</th>
+<th>章节</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>动图 1</td>
+<td><a href="#anim-1">同一条 TCP 连接上，多个流的帧如何交织</a></td>
+<td><a href="#s-1-1">1.1</a></td>
+</tr>
+<tr>
+<td>动图 2</td>
+<td><a href="#anim-2">连接模型：HTTP/1.1 单请求占用 vs HTTP/2 多流并发</a></td>
+<td><a href="#s-1-2">1.2</a></td>
+</tr>
+<tr>
+<td>动图 3</td>
+<td><a href="#anim-3">队头阻塞：HTTP/1.1 协议层 vs HTTP/2 TCP 层</a></td>
+<td><a href="#s-1-3">1.3</a></td>
+</tr>
+<tr>
+<td>动图 4</td>
+<td><a href="#anim-4">连接级窗口被一个慢流耗尽，该连接上所有流一起停</a></td>
+<td><a href="#s-1-5">1.5</a></td>
+</tr>
+<tr>
+<td>动图 5</td>
+<td><a href="#anim-5">HTTP/2 连接生命周期：SETTINGS 协商 → 多路复用 → GOAWAY 平滑关闭</a></td>
+<td><a href="#s-1-6">1.6</a></td>
+</tr>
+<tr>
+<td>动图 6</td>
+<td><a href="#anim-6">HTTP/1.1 连接池排队 → 首 token 延迟被拉长</a></td>
+<td><a href="#s-2-2">2.2</a></td>
+</tr>
+<tr>
+<td>动图 7</td>
+<td><a href="#anim-7">HTTP/1.1 的取消为什么容易丢：没有&quot;只取消这一个请求&quot;的原语</a></td>
+<td><a href="#s-2-5">2.5</a></td>
+</tr>
+<tr>
+<td>动图 8</td>
+<td><a href="#anim-8">取消信号必须逐跳打通，才能真正停下 GPU</a></td>
+<td><a href="#s-2-5">2.5</a></td>
+</tr>
+<tr>
+<td>动图 9</td>
+<td><a href="#anim-9">代理缓冲如何把流畅输出变成成批卡顿</a></td>
+<td><a href="#s-2-6">2.6</a></td>
+</tr>
+<tr>
+<td>动图 10</td>
+<td><a href="#anim-10">连接集中 → 少数 worker 打满（总 CPU 却看似正常）</a></td>
+<td><a href="#s-2-7">2.7</a></td>
+</tr>
+</tbody>
+</table></div>
+<hr>
+<p><em>文章写作助手：MiMo 2.6 Flash + 2.6 Pro</em></p>
+
+    </div>
+
+    
+    
+    
+
+    <footer class="post-footer">
+
+<section class="post-discovery" aria-labelledby="post-discovery-title">
+  <div class="home-section-heading">
+    <h2 id="post-discovery-title">沿这个问题继续读</h2>
+    <a href="/topics/ai-gateway/">AI 网关工程专题 <span aria-hidden="true">→</span></a>
+  </div>
+  <ul class="post-discovery__list">
+    
+    <li><a href="/runtime-behavior-blind-spots-an-ai-assisted-post-mortem-on-api7-ai-gateway-cpu-saturation-bugs.html">运行时行为盲区：API7 AI 网关 CPU 饱和故障的 AI 辅助复盘</a><p>从连接倾斜的视角，重新看那次 CPU 饱和故障的排查证据。</p></li>
+    
+    <li><a href="/apisix-multiprocess-architecture.html">APISIX 多进程架构：优势、缺点与适用边界</a><p>连接为什么决定 worker 分布，先分清事件循环与协程的执行边界。</p></li>
+    
+    <li><a href="/how-to-judge-an-ai-gateway-from-boundaries-to-scorecard.html">AI 网关如何选型？协议兼容、流量治理与性能评估评分卡</a><p>把协议与链路结论，落成选型评分卡里的验收条件。</p></li>
+    
+  </ul>
+  <p class="post-discovery__contact">也在处理类似问题？<a href="/about/#contact">联系我交流</a>，可以附上脱敏后的版本、现象和排查过程。</p>
+</section>
+
+
+          <div class="reward-container">
+  <div>请我喝杯啤酒吧！</div>
+  <button>
+    赞赏
+  </button>
+  <div class="post-reward">
+      <div>
+        <img src="/images/reward/wechatpay-optimized.webp" alt="衣舞晨风（jiankunking） 微信" loading="lazy" decoding="async" width="1118" height="1534" srcset="/images/reward/wechatpay-optimized-480w.webp 480w, /images/reward/wechatpay-optimized-800w.webp 800w, /images/reward/wechatpay-optimized.webp 1118w" sizes="(max-width: 767px) 100vw, (max-width: 1199px) 700px, (max-width: 1599px) 800px, 900px">
+        <span>微信</span>
+      </div>
+
+  </div>
+</div>
+
+          
+
+<div class="post-copyright">
+<ul>
+  <li class="post-copyright-author">
+      <strong>本文作者： </strong>衣舞晨风（jiankunking）
+  </li>
+  <li class="post-copyright-link">
+      <strong>本文链接：</strong>
+      <a href="https://jiankunking.com/http11-vs-http2-differences-and-ai-gateway-design.html" title="HTTP&#x2F;1.1 与 HTTP&#x2F;2：协议差异、AI 场景优劣与网关链路设计">https://jiankunking.com/http11-vs-http2-differences-and-ai-gateway-design.html</a>
+  </li>
+  <li class="post-copyright-license">
+      <strong>版权声明： </strong>本博客所有文章除特别声明外，均采用 <a href="https://creativecommons.org/licenses/by-nc-nd/4.0/deed.zh" rel="noopener" target="_blank"><i class="fab fa-fw fa-creative-commons"></i>BY-NC-ND</a> 许可协议。转载请注明出处！
+  </li>
+</ul>
+</div>
+
+          <div class="followme">
+  <span>Welcome to my other publishing channels</span>
+
+  <div class="social-list">
+
+      <div class="social-item">
+          <a target="_blank" class="social-link" href="/atom.xml" rel="noopener noreferrer">
+            <span class="icon">
+              <i class="fa fa-rss"></i>
+            </span>
+
+            <span class="label">RSS</span>
+          </a>
+      </div>
+
+      <div class="social-item">
+          <span class="social-link">
+            <span class="icon">
+              <i class="fab fa-weixin"></i>
+            </span>
+
+            <span class="label">WeChat</span>
+          </span>
+
+          <img class="social-item-img" src="/images/wechat/wechat.jpg" alt="微信公众号二维码" loading="lazy" decoding="async" width="258" height="258">
+      </div>
+  </div>
+</div>
+
+          <div class="post-tags">
+              <a href="/tags/ai-gateway/" rel="tag"># AI Gateway</a>
+              <a href="/tags/gateway/" rel="tag"># Gateway</a>
+              <a href="/tags/http/" rel="tag"># HTTP</a>
+              <a href="/tags/llm/" rel="tag"># LLM</a>
+              <a href="/tags/network/" rel="tag"># Network</a>
+              <a href="/tags/performance/" rel="tag"># Performance</a>
+              <a href="/tags/sse/" rel="tag"># SSE</a>
+              <a href="/tags/tcp/" rel="tag"># TCP</a>
+          </div>
+
+        
+
+          <div class="post-nav">
+            <div class="post-nav-item">
+                <a href="/apisix-multiprocess-architecture.html" rel="prev" title="APISIX 多进程架构：优势、缺点与适用边界">
+                  <i class="fa fa-angle-left"></i> APISIX 多进程架构：优势、缺点与适用边界
+                </a>
+            </div>
+            <div class="post-nav-item">
+            </div>
+          </div>
+    </footer>
+  </article>
+</div>
+
+
+
+
+
+
+    <div id="giscus-comments" class="comments giscus-container" tabindex="-1"><script src="https://giscus.app/client.js" data-repo="jiankunking/blog-comments" data-repo-id="MDEwOlJlcG9zaXRvcnkyOTc4MTA0MTg=" data-category="Announcements" data-category-id="DIC_kwDOEcA58s4DFvOq" data-mapping="pathname" data-strict="0" data-reactions-enabled="1" data-emit-metadata="0" data-input-position="top" data-theme="preferred_color_scheme" data-lang="zh-CN" data-loading="lazy" crossorigin="anonymous" async></script></div>
+</div>
+  </main>
+
+  <footer class="footer">
+    <div class="footer-inner">
+
+  <div class="beian"><a href="https://beian.miit.gov.cn/" rel="noopener" target="_blank">鲁ICP备18016400号-1 </a>
+  </div>
+  <div class="copyright">
+    &copy; 2019 – 
+    <span itemprop="copyrightYear">2026</span>
+    <span class="with-love">
+      <i class="fa-solid fa-heart"></i>
+    </span>
+    <span class="author" itemprop="copyrightHolder">衣舞晨风（jiankunking）</span>
+  </div>
+<div class="wordcount">
+  <span class="post-meta-item">
+    <span class="post-meta-item-icon">
+      <i class="fa fa-chart-line"></i>
+    </span>
+    <span title="站点总字数">900k</span>
+  </span>
+</div>
+<div class="busuanzi-count">
+    <span class="post-meta-item" id="busuanzi_container_site_uv">
+      <span class="post-meta-item-icon">
+        <i class="fa-solid fa-user"></i>
+      </span>
+      <span class="site-uv" title="总访客量">
+        <span id="busuanzi_value_site_uv"></span>
+      </span>
+    </span>
+    <span class="post-meta-item" id="busuanzi_container_site_pv">
+      <span class="post-meta-item-icon">
+        <i class="fa-solid fa-eye"></i>
+      </span>
+      <span class="site-pv" title="总访问量">
+        <span id="busuanzi_value_site_pv"></span>
+      </span>
+    </span>
+</div>
+
+    </div>
+  </footer>
+
+  
+  <div class="toggle sidebar-toggle" role="button">
+    <span class="toggle-line"></span>
+    <span class="toggle-line"></span>
+    <span class="toggle-line"></span>
+  </div>
+  <div class="sidebar-dimmer"></div>
+  <div class="back-to-top" role="button" aria-label="返回顶部">
+    <i class="fa fa-arrow-up fa-lg"></i>
+    <span>0%</span>
+  </div>
+  <div class="reading-progress-bar"></div>
+
+  <a href="https://github.com/jiankunking" class="github-corner" title="在 GitHub 上关注我" aria-label="在 GitHub 上关注我" rel="noopener" target="_blank"><svg width="80" height="80" viewBox="0 0 250 250" aria-hidden="true"><path d="M0,0 L115,115 L130,115 L142,142 L250,250 L250,0 Z"></path><path d="M128.3,109.0 C113.8,99.7 119.0,89.6 119.0,89.6 C122.0,82.7 120.5,78.6 120.5,78.6 C119.2,72.0 123.4,76.3 123.4,76.3 C127.3,80.9 125.5,87.3 125.5,87.3 C122.9,97.6 130.6,101.9 134.4,103.2" fill="currentColor" style="transform-origin: 130px 106px;" class="octo-arm"></path><path d="M115.0,115.0 C114.9,115.1 118.7,116.5 119.8,115.4 L133.7,101.6 C136.9,99.2 139.9,98.4 142.2,98.6 C133.8,88.0 127.5,74.4 143.8,58.0 C148.5,53.4 154.0,51.2 159.7,51.0 C160.3,49.4 163.2,43.6 171.4,40.1 C171.4,40.1 176.1,42.5 178.8,56.2 C183.1,58.6 187.2,61.8 190.9,65.4 C194.5,69.0 197.7,73.2 200.1,77.6 C213.8,80.2 216.3,84.9 216.3,84.9 C212.7,93.1 206.9,96.0 205.4,96.6 C205.1,102.4 203.0,107.8 198.3,112.5 C181.9,128.9 168.3,122.5 157.7,114.1 C157.9,116.9 156.7,120.9 152.7,124.9 L141.0,136.5 C139.8,137.7 141.6,141.9 141.8,141.8 Z" fill="currentColor" class="octo-body"></path></svg></a>
+
+<noscript>
+  <div class="noscript-warning">Theme NexT works best with JavaScript enabled</div>
+</noscript>
+
+  
+  <dialog id="site-search" class="site-search" aria-labelledby="site-search-title" data-preview="/search-preview.json">
+    <header class="site-search__header">
+      <h2 id="site-search-title">搜索</h2>
+      <form method="dialog">
+        <button type="submit" class="site-search__close" aria-label="关闭搜索">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" aria-hidden="true">
+            <path d="M6 6l12 12M18 6L6 18"/>
+          </svg>
+        </button>
+      </form>
+    </header>
+    <input type="search" class="search-input" aria-label="搜索文章" placeholder="搜索..." maxlength="80" autocomplete="off" spellcheck="false" autofocus>
+    <div class="site-search__options">
+      <label><input type="checkbox" class="site-search__full"> 搜索正文</label>
+      <button type="button" class="site-search__retry" hidden>重试</button>
+    </div>
+    <p class="site-search__status" role="status"></p>
+    <div class="site-search__results"></div>
+  </dialog>
+
+<script src="/js/site-controls.js" defer></script>
+</body>
+</html>

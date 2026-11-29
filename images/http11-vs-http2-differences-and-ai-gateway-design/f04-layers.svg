@@ -1,0 +1,90 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="720" height="506" viewBox="0 0 720 506">
+  <style>
+    text{font-family:"PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;fill:#333}
+    .h{font-size:15px;fill:#111;font-weight:600}
+    .tag{font-size:13px;fill:#1565c0;font-weight:600}
+    .bh{font-size:13px;fill:#111;font-weight:600}
+    .li{font-size:12px;fill:#444}
+    .sm{font-size:11px;fill:#666}
+    .half{font-size:12px;fill:#333;font-weight:600}
+    .tiny{font-size:10px;fill:#ffffff}
+    .call{font-size:12px;fill:#333}
+    .ft{font-size:12px;fill:#666}
+  </style>
+  <rect width="720" height="506" fill="#ffffff"/>
+  <text class="h" x="20" y="26">L4 与 L7 的分层对比（HTTP/1.1 与 HTTP/2 的差异落在哪一层）</text>
+
+  <!-- ===== L7 ===== -->
+  <text class="tag" x="30" y="48">L7（HTTP 层）—— 文章五个派生差异全部在这一层</text>
+
+  <rect x="30" y="58" width="325" height="110" rx="8" fill="#f7f9fc" stroke="#9fb4e0"/>
+  <text class="bh" x="46" y="82">HTTP/1.1 · 文本时代</text>
+  <text class="li" x="46" y="106">· 文本报文，一条连接只能一个请求</text>
+  <text class="li" x="46" y="128">· 无头部压缩，鉴权头每个请求重发</text>
+  <text class="li" x="46" y="150">· 取消与关闭都只能靠关连接</text>
+
+  <rect x="365" y="58" width="325" height="110" rx="8" fill="#f7f9fc" stroke="#9fb4e0"/>
+  <text class="bh" x="381" y="82">HTTP/2 · 帧时代</text>
+  <text class="li" x="381" y="106">· 二进制帧，一条连接多条流</text>
+  <text class="li" x="381" y="128">· HPACK：同连接复用头部</text>
+  <text class="li" x="381" y="150">· RST_STREAM 单流取消，GOAWAY 平滑关</text>
+
+  <!-- L7 → L4 连接箭头 -->
+  <line x1="360" y1="172" x2="360" y2="194" stroke="#546e7a" stroke-width="1.5"/>
+  <polygon points="354,190 366,190 360,200" fill="#546e7a"/>
+  <text class="sm" x="374" y="190">L7 的选择决定 L4 开几条连接</text>
+
+  <!-- ===== L4 ===== -->
+  <rect x="30" y="204" width="660" height="146" rx="8" fill="#fffaf0" stroke="#ffb74d"/>
+  <text class="bh" x="46" y="228">L4 · TCP —— 两者完全相同：三次握手、重传、拥塞窗口、TCP 层队头阻塞</text>
+  <line x1="355" y1="240" x2="355" y2="334" stroke="#b6c1cb" stroke-width="1" stroke-dasharray="4,3"/>
+
+  <!-- L4 左半：1.1 许多连接 -->
+  <text class="half" x="50" y="252">1.1：600 请求 → 600 条连接</text>
+  <g>
+    <rect x="60" y="260" width="130" height="12" rx="6" fill="#e3f2fd" stroke="#64b5f6"/>
+    <rect x="68" y="263" width="24" height="6" rx="3" fill="#5b8ff9"/>
+    <rect x="205" y="260" width="130" height="12" rx="6" fill="#e3f2fd" stroke="#64b5f6"/>
+    <rect x="213" y="263" width="24" height="6" rx="3" fill="#5b8ff9"/>
+    <rect x="60" y="278" width="130" height="12" rx="6" fill="#e3f2fd" stroke="#64b5f6"/>
+    <rect x="68" y="281" width="24" height="6" rx="3" fill="#5b8ff9"/>
+    <rect x="205" y="278" width="130" height="12" rx="6" fill="#e3f2fd" stroke="#64b5f6"/>
+    <rect x="213" y="281" width="24" height="6" rx="3" fill="#5b8ff9"/>
+    <rect x="60" y="296" width="130" height="12" rx="6" fill="#e3f2fd" stroke="#64b5f6"/>
+    <rect x="68" y="299" width="24" height="6" rx="3" fill="#5b8ff9"/>
+    <rect x="205" y="296" width="130" height="12" rx="6" fill="#e3f2fd" stroke="#64b5f6"/>
+    <rect x="213" y="299" width="24" height="6" rx="3" fill="#5b8ff9"/>
+  </g>
+  <text class="sm" x="50" y="326">握手与 TLS 成本高，但 L4 LB 分发均匀</text>
+
+  <!-- L4 右半：2 少数连接 -->
+  <text class="half" x="370" y="252">2：600 请求 → 约 5 条连接</text>
+  <rect x="390" y="262" width="270" height="30" rx="8" fill="#e3f2fd" stroke="#64b5f6"/>
+  <g>
+    <rect x="400" y="270" width="40" height="14" rx="3" fill="#5b8ff9"/>
+    <text class="tiny" x="420" y="281" text-anchor="middle">流</text>
+    <rect x="448" y="270" width="40" height="14" rx="3" fill="#4ecdc4"/>
+    <text class="tiny" x="468" y="281" text-anchor="middle">流</text>
+    <rect x="496" y="270" width="40" height="14" rx="3" fill="#ff8a65"/>
+    <text class="tiny" x="516" y="281" text-anchor="middle">流</text>
+    <rect x="544" y="270" width="40" height="14" rx="3" fill="#4ecdc4"/>
+    <text class="tiny" x="564" y="281" text-anchor="middle">流</text>
+    <rect x="592" y="270" width="40" height="14" rx="3" fill="#5b8ff9"/>
+    <text class="tiny" x="612" y="281" text-anchor="middle">流</text>
+  </g>
+  <text class="sm" x="500" y="310" text-anchor="middle">一条连接里挤上百条流</text>
+  <text class="sm" x="370" y="326">握手省，但 L4 LB 只见这 5 条 → 分发集中</text>
+
+  <!-- ===== 两条代价 ===== -->
+  <rect x="30" y="362" width="325" height="52" rx="6" fill="#e8f5e9" stroke="#81c784"/>
+  <text class="call" x="46" y="384">代价一（HTTP/1.1）：握手与文件描述符多，</text>
+  <text class="call" x="46" y="404">换来 L4 分发均匀 → worker 不倾斜</text>
+
+  <rect x="365" y="362" width="325" height="52" rx="6" fill="#ffebee" stroke="#ef9a9a"/>
+  <text class="call" x="381" y="384">代价二（HTTP/2）：握手省下来，</text>
+  <text class="call" x="381" y="404">但连接少 → 分发失灵，倾斜的根</text>
+
+  <text class="ft" x="30" y="436">丢包时两版都等重传；但 2 单条连接上百条流，同一次重传波及面更大（见 1.3）</text>
+  <text class="ft" x="30" y="462">HTTP/3 用 QUIC 把多路复用搬到 L4（UDP），每流独立重传 —— 从根上挪走 TCP 层队头阻塞</text>
+  <text class="ft" x="30" y="488">L7 代理按每一次请求挑上游：2 的多条流到网关后仍逐条摊开，摊不开的是 L4 LB 与 worker</text>
+</svg>

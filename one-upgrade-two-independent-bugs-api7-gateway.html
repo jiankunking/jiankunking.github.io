@@ -14,8 +14,7 @@
 
 
 
-<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/7.0.0/css/all.min.css" integrity="sha256-VHqXKFhhMxcpubYf9xiWdCiojEbY9NexQ4jh8AxbvcM=" crossorigin="anonymous" media="print" onload="this.media='all'">
-<noscript><link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/7.0.0/css/all.min.css" integrity="sha256-VHqXKFhhMxcpubYf9xiWdCiojEbY9NexQ4jh8AxbvcM=" crossorigin="anonymous"></noscript>
+<link rel="stylesheet" href="/lib/@fortawesome/fontawesome-free/css/all.min.css">
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/fancyapps-ui/5.0.31/fancybox/fancybox.css" integrity="sha256-gkQVf8UKZgQ0HyuxL/VnacadJ+D2Kox2TCEBuNQg5+w=" crossorigin="anonymous">
 
 <script class="next-config" data-name="main" type="application/json">{"hostname":"jiankunking.com","root":"/","images":"/images","scheme":"Mist","darkmode":false,"version":"8.27.0","exturl":false,"sidebar":{"position":"left","width_expanded":320,"width_dual_column":240,"display":"hide","padding":18,"offset":12},"hljswrap":true,"codeblock":{"theme":{"light":"default","dark":"stackoverflow-dark"},"prism":{"light":"prism","dark":"prism-dark"},"copy_button":{"enable":true,"style":"default","show_result":false},"fold":{"enable":false,"height":500},"language":false},"bookmark":{"enable":false,"color":"#222","save":"auto"},"mediumzoom":false,"lazyload":false,"pangu":false,"comments":{"style":"tabs","active":"giscus","storage":true,"lazyload":true,"nav":null,"activeClass":"giscus"},"stickytabs":false,"motion":{"enable":false,"async":false,"duration":200,"transition":{"menu_item":"fadeInDown","post_block":"fadeIn","post_header":"fadeInDown","post_body":"fadeInDown","coll_header":"fadeInLeft","sidebar":"fadeInUp"}},"i18n":{"placeholder":"搜索...","empty":"没有找到任何搜索结果：${query}","hits_time":"找到 ${hits} 个搜索结果（用时 ${time} 毫秒）","hits":"找到 ${hits} 个搜索结果"},"path":"/search.json","localsearch":{"enable":true,"top_n_per_article":1,"unescape":false,"preload":false}}</script><script src="/js/config.js" defer></script>
@@ -202,7 +201,7 @@
   <nav class="site-state">
       <div class="site-state-item site-state-posts">
         <a href="/archives/">
-          <span class="site-state-item-count">180</span>
+          <span class="site-state-item-count">181</span>
           <span class="site-state-item-name">日志</span>
         </a>
       </div>
@@ -458,7 +457,7 @@
 <p>每小时的 <code>flush_expired()</code> 是另一条路径。监控里的反例（见下文）说明回收量大小与 CPU 无关，它更像触发小时级短尖峰的扳机，而不是 CPU 本身。重建 Pod 清零索引状态算止血，根治靠回退该依赖。</p>
 <h3 id="现象与排除">现象与排除</h3>
 <p>升级 patch.1 后，56 节点开始频繁出现每小时一两分钟的 CPU 尖峰，后来又出现多 worker 反复满载的密集尖峰。现场 9 个 OpenResty worker 都在 99% 以上，第 10 个约 38%，合计消耗约 9.3 核——不是单个 worker 的短暂毛刺，而是 10 个 worker 里 9 个同时跑满，总量几乎顶到 license 允许的 10 核上限。</p>
-<p><img src="/images/api7-ai-gateway-streaming-500-cpu-saturation-troubleshooting/node-cpu-comparison-20260920-optimized.webp" alt="node56 与另外两节点的 OpenResty CPU 对比（2026-09-20 08:45–11:45；红线为 node56，黄、浅蓝分别为 54、55）" loading="lazy" decoding="async" width="1900" height="1035"></p>
+<p><img src="/images/api7-ai-gateway-streaming-500-cpu-saturation-troubleshooting/node-cpu-comparison-20260920-optimized.webp" alt="node56 与另外两节点的 OpenResty CPU 对比（2026-09-20 08:45–11:45；红线为 node56，黄、浅蓝分别为 54、55）" loading="lazy" decoding="async" width="1900" height="1035" srcset="/images/api7-ai-gateway-streaming-500-cpu-saturation-troubleshooting/node-cpu-comparison-20260920-optimized-480w.webp 480w, /images/api7-ai-gateway-streaming-500-cpu-saturation-troubleshooting/node-cpu-comparison-20260920-optimized-800w.webp 800w, /images/api7-ai-gateway-streaming-500-cpu-saturation-troubleshooting/node-cpu-comparison-20260920-optimized.webp 1900w" sizes="(max-width: 767px) 100vw, (max-width: 1199px) 700px, (max-width: 1599px) 800px, 900px"></p>
 <p>最先想到的是流量洪峰。但峰值时三个节点的 QPS 分别是 77.5、74.6、52.3，56 的流量最低，CPU 却冲到约 9 核（上图红线）、逼近 license 允许的 10 核上限，另外两台只有 1.1 到 1.4 核。ES 日志里的请求数、流式请求数、进出字节和 Token 也都没有洪峰。</p>
 <p>网络、内存和磁盘没有对应异常：软中断很低，没有丢包和队列溢出，内存充足、没有 swap，iowait 接近 0。异常时段 CPU 消耗中约 97%～98% 在 user mode，排查因此转向 OpenResty 的用户态执行路径。</p>
 <p>业务侧倒是没有跟着出事：除问题一的流式 500 外，CPU 尖峰时段没有观察到 5xx 增长，客户端可感知的影响主要是响应时间略有增加，幅度没有单独量化。症状落在延迟上、不落在错误率上，也正因为不报错，发现这类问题基本只能靠 CPU 告警和延迟曲线。</p>
@@ -535,7 +534,7 @@
 <p>大量回收可以几乎不消耗 CPU。12:25:30 的小时清理如期执行，共享字典占用空间掉了一个台阶，<strong>单次回收 17.07 MiB，是白天最大的一次定时清理回收，节点 CPU 峰值却只有 1.35 核</strong>，全部 worker 都在 0.2 核以下。同一天 12:22、12:29，另外两台节点各自回收 19.75、18.82 MiB，CPU 峰值也只有 0.96、0.72 核。小量回收反而可以很贵：14:45:00 只回收 5.30 MiB，节点 CPU 却冲到 7.35 核。</p>
 <p>把 9 月 16 日白天“每小时 5.5～21.8 MiB 的回收伴随 2.4～4.7 核”当成规律，是把同一时刻上的共现当了因果：同一天夜里 22:22、23:22 两次 8.14、12.53 MiB 的同类回收，CPU 只有 0.75、0.78 核。</p>
 <p>光看表格容易觉得是挑出来的个例，那就把 9 月 20 日 56 节点一整天的 CPU 和回收画到同一条时间线上：上面是节点 CPU，下面是每次回收的时间和大小。回收从 1 MiB 到 18 MiB 什么量级都有，除凌晨 3 点到 9 点的空档外，几乎每小时都有；但密集尖峰群只出现在上午 10 点后和下午 1 点后那两段，中午 12:25 那次 17.07 MiB 的大回收正好落在平静段里，晚上的 8～18 MiB 回收也都没掀起尖峰。图里橙色的回收发生在清理时刻之外，反倒全部压在尖峰群下面。再把 9/14～9/22 三个节点全部 522 次 ≥1 MiB 的回收事件放到一起算，回收量与回收前后 10 分钟 CPU 峰值的相关系数只有 0.18。</p>
-<p><img src="/images/api7-ai-gateway-streaming-500-cpu-saturation-troubleshooting/cpu-vs-reclaim-timeline-20260920-optimized.webp" alt="9/20 56 节点时间线：上为节点 CPU，下为每次回收的时间与大小；大回收落在平静段，清理时刻之外的回收（橙色）集中在密集尖峰群时段" loading="lazy" decoding="async" width="1711" height="1036"></p>
+<p><img src="/images/api7-ai-gateway-streaming-500-cpu-saturation-troubleshooting/cpu-vs-reclaim-timeline-20260920-optimized.webp" alt="9/20 56 节点时间线：上为节点 CPU，下为每次回收的时间与大小；大回收落在平静段，清理时刻之外的回收（橙色）集中在密集尖峰群时段" loading="lazy" decoding="async" width="1711" height="1036" srcset="/images/api7-ai-gateway-streaming-500-cpu-saturation-troubleshooting/cpu-vs-reclaim-timeline-20260920-optimized-480w.webp 480w, /images/api7-ai-gateway-streaming-500-cpu-saturation-troubleshooting/cpu-vs-reclaim-timeline-20260920-optimized-800w.webp 800w, /images/api7-ai-gateway-streaming-500-cpu-saturation-troubleshooting/cpu-vs-reclaim-timeline-20260920-optimized-1200w.webp 1200w, /images/api7-ai-gateway-streaming-500-cpu-saturation-troubleshooting/cpu-vs-reclaim-timeline-20260920-optimized.webp 1711w" sizes="(max-width: 767px) 100vw, (max-width: 1199px) 700px, (max-width: 1599px) 800px, 900px"></p>
 <p>顺带把来源也分开：监控里的“空间回收”并非来自同一条路径。和清理落在同一时刻的，是 <code>flush_expired()</code> 的批量清理；不在这个时刻上的回收（如 14:45:00 那次）更可能来自写路径的 LRU 淘汰，它和密集尖峰是同一股 churn 的两个侧面。混在一个口径里比较，才会出现“回收量相同、CPU 完全不同”的怪相。</p>
 <p>所以“回收了多少”不是自变量：定时清理最多解释短尖峰的时刻，解释不了它的幅度，更解释不了那片密集连发的尖峰。还得找第二条触发路径。</p>
 <h3 id="依赖-diff：两个提交，两条路径">依赖 diff：两个提交，两条路径</h3>
@@ -616,7 +615,7 @@
 </ol>
 <p>依赖变更给出触发机制，perf 指向锁竞争，内部计数解释扫描规模，受控实验复现多 worker 高 CPU，几组证据到这里才真正对上。厂商（API7）后续发布说明则从产品层面确认了受影响版本、配置触发条件和回退方案。</p>
 <p>API7 后续在 <a target="_blank" rel="noopener" href="https://docs.apiseven.com/api7-gateway/3.9.x/release-notes#3921">3.9.21 官方更新日志</a>中明确记录：3.9.18～3.9.20 升级后的 <code>nginx-lua-prometheus-api7</code>，在指标配置 <code>expire</code> 时可能导致 gateway worker CPU 突刺，因此将指标库回滚到 3.9.15 及更早版本所用的版本，且 <code>expire</code> 无需改动。这条发布说明佐证了受影响版本、配置触发条件和最终修复方式；至于全量扫描与 shared dict 锁竞争的具体机制，证据仍来自前面的源码 diff、perf 和受控复现。</p>
-<p><a target="_blank" rel="noopener" href="https://docs.apiseven.com/api7-gateway/3.9.x/release-notes#3921"><img src="/images/api7-ai-gateway-streaming-500-cpu-saturation-troubleshooting/api7-3.9.21-prometheus-release-note-optimized.webp" alt="API7 Gateway 3.9.21 官方更新日志：Prometheus 指标库在配置 expire 时可能导致 worker CPU 突刺，修复方式为回滚指标库" loading="lazy" decoding="async" width="1800" height="280"></a></p>
+<p><a target="_blank" rel="noopener" href="https://docs.apiseven.com/api7-gateway/3.9.x/release-notes#3921"><img src="/images/api7-ai-gateway-streaming-500-cpu-saturation-troubleshooting/api7-3.9.21-prometheus-release-note-optimized.webp" alt="API7 Gateway 3.9.21 官方更新日志：Prometheus 指标库在配置 expire 时可能导致 worker CPU 突刺，修复方式为回滚指标库" loading="lazy" decoding="async" width="1800" height="280" srcset="/images/api7-ai-gateway-streaming-500-cpu-saturation-troubleshooting/api7-3.9.21-prometheus-release-note-optimized-480w.webp 480w, /images/api7-ai-gateway-streaming-500-cpu-saturation-troubleshooting/api7-3.9.21-prometheus-release-note-optimized-800w.webp 800w, /images/api7-ai-gateway-streaming-500-cpu-saturation-troubleshooting/api7-3.9.21-prometheus-release-note-optimized-1200w.webp 1200w, /images/api7-ai-gateway-streaming-500-cpu-saturation-troubleshooting/api7-3.9.21-prometheus-release-note-optimized.webp 1800w" sizes="(max-width: 767px) 100vw, (max-width: 1199px) 700px, (max-width: 1599px) 800px, 900px"></a></p>
 <h3 id="止血、配置缓解与代码修复">止血、配置缓解与代码修复</h3>
 <p>先止血：读取三个节点的计数后，逐个删除并重建 gateway Pod。普通 reload 会保留 shared dict，这次通过重建实例清掉了累计索引状态，CPU 飙升暂时没有再出现。<strong>但这只清零状态，不修复 bug。</strong></p>
 <p>如果暂时不能交付代码修复，配置层面可以减少触发和放大条件：</p>
@@ -721,7 +720,7 @@
   </button>
   <div class="post-reward">
       <div>
-        <img src="/images/reward/wechatpay-optimized.webp" alt="衣舞晨风（jiankunking） 微信" loading="lazy" decoding="async" width="1118" height="1534">
+        <img src="/images/reward/wechatpay-optimized.webp" alt="衣舞晨风（jiankunking） 微信" loading="lazy" decoding="async" width="1118" height="1534" srcset="/images/reward/wechatpay-optimized-480w.webp 480w, /images/reward/wechatpay-optimized-800w.webp 800w, /images/reward/wechatpay-optimized.webp 1118w" sizes="(max-width: 767px) 100vw, (max-width: 1199px) 700px, (max-width: 1599px) 800px, 900px">
         <span>微信</span>
       </div>
 
@@ -831,7 +830,7 @@
     <span class="post-meta-item-icon">
       <i class="fa fa-chart-line"></i>
     </span>
-    <span title="站点总字数">885k</span>
+    <span title="站点总字数">900k</span>
   </span>
 </div>
 <div class="busuanzi-count">

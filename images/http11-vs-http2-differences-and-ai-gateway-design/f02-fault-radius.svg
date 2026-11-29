@@ -1,0 +1,63 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="720" height="340" viewBox="0 0 720 340">
+  <style>
+    text{font-family:"PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;fill:#333}
+    .h{font-size:15px;font-weight:600;fill:#111}
+    .cap{font-size:13px;font-weight:600}
+    .t{font-size:12px;fill:#444}
+    .tiny{font-size:11px;fill:#fff}
+    .bad{font-size:12px;fill:#d32f2f;font-weight:600}
+    .ok{font-size:12px;fill:#2e7d32}
+    .ft{font-size:12px;fill:#666}
+  </style>
+  <rect width="720" height="340" fill="#fff"/>
+  <text class="h" x="20" y="26">丢包时的"故障半径"对比</text>
+
+  <!-- HTTP/1.1 -->
+  <rect x="10" y="40" width="700" height="128" rx="8" fill="#fafbfc" stroke="#c0c8d0"/>
+  <text class="cap" x="24" y="62" fill="#1565c0">HTTP/1.1：每条连接独立，故障半径 = 1 个请求</text>
+
+  <g class="t">
+    <rect x="36" y="74" width="70" height="24" rx="4" fill="#e3f2fd" stroke="#64b5f6"/>
+    <text x="71" y="90" text-anchor="middle">conn#1</text>
+    <rect x="130" y="74" width="150" height="24" rx="4" fill="#ffcdd2"/>
+    <text x="205" y="90" text-anchor="middle" fill="#c62828">回答A ✖ 丢包</text>
+    <text x="300" y="90" fill="#c62828">▶ 只有它卡顿</text>
+
+    <rect x="36" y="106" width="70" height="24" rx="4" fill="#e3f2fd" stroke="#64b5f6"/>
+    <text x="71" y="122" text-anchor="middle">conn#2</text>
+    <rect x="130" y="106" width="150" height="24" rx="4" fill="#c8e6c9"/>
+    <text x="205" y="122" text-anchor="middle" fill="#2e7d32">回答B 正常</text>
+    <text x="300" y="122" fill="#2e7d32">▶ 正常输出</text>
+
+    <rect x="36" y="138" width="70" height="24" rx="4" fill="#e3f2fd" stroke="#64b5f6"/>
+    <text x="71" y="154" text-anchor="middle">conn#3</text>
+    <rect x="130" y="138" width="150" height="24" rx="4" fill="#c8e6c9"/>
+    <text x="205" y="154" text-anchor="middle" fill="#2e7d32">回答C 正常</text>
+    <text x="300" y="154" fill="#2e7d32">▶ 正常输出</text>
+  </g>
+
+  <!-- HTTP/2 -->
+  <rect x="10" y="180" width="700" height="128" rx="8" fill="#f7f9fc" stroke="#9fb4e0"/>
+  <text class="cap" x="24" y="202" fill="#b26500">HTTP/2：连接共享 TCP，故障半径 = 该连接上所有请求</text>
+
+  <g class="t">
+    <rect x="36" y="214" width="70" height="24" rx="4" fill="#e3f2fd" stroke="#64b5f6"/>
+    <text x="71" y="230" text-anchor="middle">conn#1</text>
+    <path d="M112,226 H130 M130,214 V254 M130,254 H140" stroke="#90a4ae" fill="none"/>
+    <rect x="144" y="214" width="140" height="22" rx="4" fill="#ffcdd2"/>
+    <text x="214" y="229" text-anchor="middle" fill="#c62828">回答A ✖</text>
+    <rect x="144" y="240" width="140" height="22" rx="4" fill="#ffcdd2"/>
+    <text x="214" y="255" text-anchor="middle" fill="#c62828">回答B ✖</text>
+    <text x="300" y="230" fill="#c62828">一个包丢失</text>
+    <text x="300" y="254" fill="#c62828">同连接全部等重传</text>
+
+    <rect x="36" y="274" width="70" height="24" rx="4" fill="#e3f2fd" stroke="#64b5f6"/>
+    <text x="71" y="290" text-anchor="middle">conn#2</text>
+    <path d="M112,286 H140" stroke="#90a4ae" fill="none"/>
+    <rect x="144" y="274" width="140" height="22" rx="4" fill="#c8e6c9"/>
+    <text x="214" y="289" text-anchor="middle" fill="#2e7d32">回答D 正常</text>
+    <text x="300" y="290" fill="#2e7d32">▶ 在另一条连接上，不受影响</text>
+  </g>
+
+  <text class="ft" x="20" y="330">这也是 HTTP/3 改用 QUIC（每流独立重传）的直接动机</text>
+</svg>

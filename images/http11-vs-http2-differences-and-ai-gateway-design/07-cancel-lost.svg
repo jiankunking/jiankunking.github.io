@@ -1,0 +1,108 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="720" height="420" viewBox="0 0 720 420">
+  <style>
+    text{font-family:"PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;fill:#333}
+    .h{font-size:15px;font-weight:600;fill:#111}
+    .cap{font-size:13px;font-weight:600}
+    .box{font-size:13px;fill:#333}
+    .msg{font-size:12px;fill:#444}
+    .conn{font-size:11px;fill:#666}
+    .tiny{font-size:10px;fill:#ffffff}
+    .bad{font-size:12px;fill:#d32f2f}
+    .ok{font-size:12px;fill:#2e7d32}
+    .ft{font-size:12px;fill:#666}
+  </style>
+  <rect width="720" height="420" fill="#ffffff"/>
+  <text class="h" x="20" y="26">动图 7 · HTTP/1.1 的取消为什么容易丢：没有"只取消这一个请求"的原语</text>
+
+  <!-- 情况A：独占连接 -->
+  <text class="cap" x="24" y="50" fill="#2e7d32" opacity="1">情况A：每一跳都把断开转成"关上游" → 模型服务立刻感知，停止生成 ✓
+    <animate attributeName="opacity" values="1;1;0;0" keyTimes="0;0.42;0.45;1" dur="10s" repeatCount="indefinite"/>
+  </text>
+  <rect x="60" y="64" width="90" height="36" rx="6" fill="#eceff1" stroke="#a8b4bd"/>
+  <text class="box" x="105" y="87" text-anchor="middle">客户端</text>
+  <rect x="280" y="64" width="90" height="36" rx="6" fill="#e3f2fd" stroke="#64b5f6"/>
+  <text class="box" x="325" y="87" text-anchor="middle">网关</text>
+  <rect x="500" y="64" width="90" height="36" rx="6" fill="#e3f2fd" stroke="#64b5f6"/>
+  <text class="box" x="545" y="87" text-anchor="middle">模型服务</text>
+
+  <g opacity="0">
+    <line x1="154" y1="82" x2="274" y2="82" stroke="#90a4ae" stroke-width="1.5"/>
+    <polygon points="274,77 290,82 274,87" fill="#90a4ae"/>
+    <text class="msg" x="214" y="74" text-anchor="middle">① 断开（EOF）</text>
+    <animate attributeName="opacity" values="0;0;1;1;0" keyTimes="0;0.05;0.08;0.42;1" dur="10s" repeatCount="indefinite"/>
+  </g>
+  <g opacity="0">
+    <line x1="374" y1="82" x2="494" y2="82" stroke="#90a4ae" stroke-width="1.5"/>
+    <polygon points="494,77 510,82 494,87" fill="#90a4ae"/>
+    <text class="msg" x="434" y="74" text-anchor="middle">② 关闭上游连接</text>
+    <animate attributeName="opacity" values="0;0;1;1;0" keyTimes="0;0.15;0.18;0.42;1" dur="10s" repeatCount="indefinite"/>
+  </g>
+  <text class="ok" x="520" y="87" opacity="0">模型服务感知 → 停止
+    <animate attributeName="opacity" values="0;0;1;1;0" keyTimes="0;0.26;0.29;0.42;1" dur="10s" repeatCount="indefinite"/>
+  </text>
+
+  <line x1="40" y1="150" x2="680" y2="150" stroke="#b0b0b0" stroke-width="1"/>
+
+  <!-- 情况B：断开事件没传下去 -->
+  <text class="cap" x="24" y="186" fill="#d32f2f" opacity="0">情况B：断开事件没传到处理协程 / 没人去关上游 —— 取消丢了 ✗
+    <animate attributeName="opacity" values="0;0;1;1;0;0" keyTimes="0;0.46;0.5;0.94;0.97;1" dur="10s" repeatCount="indefinite"/>
+  </text>
+  <rect x="60" y="200" width="90" height="36" rx="6" fill="#eceff1" stroke="#a8b4bd"/>
+  <text class="box" x="105" y="223" text-anchor="middle">客户端</text>
+  <text class="bad" x="105" y="197" text-anchor="middle">✖ 断开</text>
+  <rect x="280" y="200" width="90" height="36" rx="6" fill="#ffebee" stroke="#ef9a9a"/>
+  <text class="box" x="325" y="223" text-anchor="middle">网关</text>
+  <rect x="500" y="200" width="90" height="36" rx="6" fill="#eceff1" stroke="#a8b4bd"/>
+  <text class="box" x="545" y="223" text-anchor="middle">模型服务</text>
+
+  <g opacity="0">
+    <line x1="154" y1="218" x2="274" y2="218" stroke="#90a4ae" stroke-width="1.5"/>
+    <polygon points="274,213 290,218 274,223" fill="#90a4ae"/>
+    <text class="msg" x="214" y="210" text-anchor="middle">① 断开（EOF）</text>
+    <animate attributeName="opacity" values="0;0;1;1;0" keyTimes="0;0.5;0.53;0.94;1" dur="10s" repeatCount="indefinite"/>
+  </g>
+
+  <!-- 连接池 -->
+  <line x1="325" y1="236" x2="325" y2="314" stroke="#90a4ae" stroke-width="1.5"/>
+  <line x1="545" y1="236" x2="545" y2="314" stroke="#90a4ae" stroke-width="1.5"/>
+
+  <text class="conn" x="315" y="270" text-anchor="end">conn#1</text>
+  <line x1="325" y1="266" x2="545" y2="266" stroke="#b6c1cb" stroke-width="2"/>
+  <g>
+    <rect x="345" y="259" width="70" height="14" rx="3" fill="#5b8ff9"/>
+    <text class="tiny" x="380" y="270" text-anchor="middle">请求X</text>
+    <animateTransform attributeName="transform" type="translate" values="0,0;120,0" dur="2.5s" repeatCount="indefinite"/>
+  </g>
+
+  <text class="conn" x="315" y="294" text-anchor="end">conn#2</text>
+  <line x1="325" y1="290" x2="545" y2="290" stroke="#b6c1cb" stroke-width="2"/>
+  <g>
+    <rect x="345" y="283" width="70" height="14" rx="3" fill="#5b8ff9"/>
+    <text class="tiny" x="380" y="294" text-anchor="middle">请求Y</text>
+    <animateTransform attributeName="transform" type="translate" values="0,0;120,0" dur="2.5s" begin="1.2s" repeatCount="indefinite"/>
+  </g>
+
+  <text class="conn" x="315" y="318" text-anchor="end">conn#3</text>
+  <line x1="325" y1="314" x2="545" y2="314" stroke="#b6c1cb" stroke-width="2"/>
+  <rect x="345" y="307" width="120" height="14" rx="3" fill="#f5a623"/>
+  <text class="tiny" x="405" y="318" text-anchor="middle">本请求（独占 conn#3）</text>
+  <text class="bad" x="490" y="318" opacity="1">✗ 没人关
+    <animate attributeName="opacity" values="1;0.25;1" dur="1.2s" repeatCount="indefinite"/>
+  </text>
+
+  <text class="bad" x="20" y="348" opacity="0">网关收到 EOF，却没关 conn#3（断开与执行单元解耦）→ 不通知模型服务
+    <animate attributeName="opacity" values="0;0;1;1;0;0" keyTimes="0;0.64;0.67;0.94;0.97;1" dur="10s" repeatCount="indefinite"/>
+  </text>
+  <text class="bad" x="600" y="216" opacity="0">不知情，
+    <animate attributeName="opacity" values="0;0;1;1;0;0" keyTimes="0;0.74;0.77;0.94;0.97;1" dur="10s" repeatCount="indefinite"/>
+  </text>
+  <text class="bad" x="600" y="232" opacity="0" font-weight="600">继续生成
+    <animate attributeName="opacity" values="0;0;1;1;0;0" keyTimes="0;0.74;0.77;0.94;0.97;1" dur="10s" repeatCount="indefinite"/>
+  </text>
+  <text class="bad" x="600" y="248" opacity="0">GPU 空烧
+    <animate attributeName="opacity" values="0;0;1;1;0;0" keyTimes="0;0.79;0.82;0.94;0.97;1" dur="10s" repeatCount="indefinite"/>
+  </text>
+
+  <text class="ft" x="20" y="378">HTTP/1.1 的取消只有"关连接"一种信号：本请求独占那条连接，关它不影响别人</text>
+  <text class="ft" x="20" y="402">但只要有一跳没把断开转成关连接，信号就断了（见动图 8）——本请求独占连接，关它安全，缺的是"有人去关"</text>
+</svg>

@@ -1,0 +1,47 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="720" height="400" viewBox="0 0 720 400">
+  <style>
+    text{font-family:"PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;fill:#333}
+    .h{font-size:15px;font-weight:600;fill:#111}
+    .stage{font-size:13px;font-weight:600}
+    .t{font-size:12px;fill:#444}
+    .mono{font-family:"SF Mono",Menlo,Consolas,monospace;font-size:12px;fill:#333}
+    .byte{font-size:11px;fill:#888}
+    .idx{font-size:11px;fill:#1565c0;font-weight:600}
+    .ft{font-size:12px;fill:#666}
+  </style>
+  <rect width="720" height="400" fill="#fff"/>
+  <text class="h" x="20" y="26">AI 网关请求头的 HPACK 压缩过程</text>
+
+  <!-- 阶段1：原始头部 -->
+  <text class="stage" x="24" y="56" fill="#d32f2f">① 原始请求头（每个 AI 请求都要带，约 130 字节）</text>
+  <rect x="24" y="66" width="672" height="96" rx="6" fill="#fff5f5" stroke="#ef9a9a"/>
+  <g class="mono">
+    <text x="40" y="88">authorization: Bearer sk-8f3a...c21e</text>
+    <text x="470" y="88" class="byte">36 字节</text>
+    <text x="40" y="110">content-type: application/json</text>
+    <text x="470" y="110" class="byte">30 字节</text>
+    <text x="40" y="132">x-tenant-id: dept-ai-platform-01</text>
+    <text x="470" y="132" class="byte">32 字节</text>
+    <text x="40" y="154">x-trace-id: 9f2c1b44e7a84d01b33c</text>
+    <text x="470" y="154" class="byte">32 字节</text>
+  </g>
+
+  <!-- 阶段2：首次发送 -->
+  <text class="stage" x="24" y="196" fill="#b26500">② 同一连接首次发送：高频头进动态表（静态表 61 项，动态表从 62 起）</text>
+  <rect x="24" y="206" width="672" height="84" rx="6" fill="#fffaf0" stroke="#ffb74d"/>
+  <g class="mono">
+    <text x="40" y="230">:method POST</text>
+    <text x="300" y="230" class="idx">→ 静态表索引 3</text>
+    <text x="40" y="254">:path /v1/chat/completions</text>
+    <text x="300" y="254" class="idx">→ 首个动态表条目，索引 62</text>
+    <text x="40" y="278">authorization: Bearer...</text>
+    <text x="300" y="278" class="idx">→ 插入后它为 62，:path 顺移 63</text>
+    <text x="530" y="254" class="byte">首次仍接近全量</text>
+  </g>
+
+  <!-- 阶段3：第 N 次 -->
+  <text class="stage" x="24" y="322" fill="#2e7d32">③ 同一连接第 N 次请求：直接引用索引（最新插入项恒为 62，每插入新条目旧条目顺移）</text>
+  <rect x="24" y="332" width="672" height="40" rx="6" fill="#f1f8e9" stroke="#9ccc65"/>
+  <text class="mono" x="40" y="357">:method 3   authorization 62   :path 63 …（只传索引，不再传字面量）</text>
+  <text x="40" y="390" font-size="13" fill="#2e7d32" font-weight="600">⇒ 压缩到几十字节：连接复用率越高、同批客户端越集中，节省越明显</text>
+</svg>

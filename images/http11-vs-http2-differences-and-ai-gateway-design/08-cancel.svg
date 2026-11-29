@@ -1,0 +1,75 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="720" height="380" viewBox="0 0 720 380">
+  <defs>
+    <marker id="ar" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto">
+      <path d="M0,0 L8,4 L0,8 z" fill="#90a4ae"/>
+    </marker>
+  </defs>
+  <style>
+    text{font-family:"PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;fill:#333}
+    .h{font-size:15px;font-weight:600;fill:#111}
+    .node{font-size:13px;fill:#333}
+    .seg{font-size:12px;fill:#555}
+    .ok{font-size:13px;font-weight:600;fill:#2e7d32}
+    .bad{font-size:13px;font-weight:600;fill:#d32f2f}
+    .ft{font-size:12px;fill:#666}
+    .on{font-size:12px;font-weight:700;fill:#d32f2f}
+    .off{font-size:12px;font-weight:700;fill:#2e7d32}
+  </style>
+  <rect width="720" height="380" fill="#ffffff"/>
+  <text class="h" x="20" y="26">动图 8 · 取消信号必须逐跳打通，才能真正停下 GPU</text>
+
+  <text class="ok" x="24" y="60">情况 A：取消逐跳传递 ✅ —— GPU 真正停止</text>
+  <g>
+    <rect x="40" y="76" width="95" height="44" rx="6" fill="#eceff1" stroke="#a8b4bd"/>
+    <text class="node" x="87" y="103" text-anchor="middle">客户端</text>
+    <line x1="135" y1="98" x2="225" y2="98" stroke="#90a4ae" stroke-width="2" marker-end="url(#ar)"/>
+    <rect x="225" y="76" width="95" height="44" rx="6" fill="#e3f2fd" stroke="#64b5f6"/>
+    <text class="node" x="272" y="103" text-anchor="middle">网关</text>
+    <line x1="320" y1="98" x2="410" y2="98" stroke="#90a4ae" stroke-width="2" marker-end="url(#ar)"/>
+    <rect x="410" y="76" width="95" height="44" rx="6" fill="#e3f2fd" stroke="#64b5f6"/>
+    <text class="node" x="457" y="103" text-anchor="middle">模型服务</text>
+    <line x1="505" y1="98" x2="595" y2="98" stroke="#90a4ae" stroke-width="2" marker-end="url(#ar)"/>
+    <rect x="595" y="76" width="95" height="44" rx="6" fill="#f1f8e9" stroke="#aed581"/>
+    <text class="node" x="642" y="94" text-anchor="middle">GPU</text>
+    <text class="on" x="642" y="112" text-anchor="middle" opacity="1">生成中
+      <animate attributeName="opacity" values="1;1;1;0;0;1" keyTimes="0;0.78;0.8;0.84;0.97;1" dur="6s" repeatCount="indefinite"/>
+    </text>
+    <text class="off" x="642" y="112" text-anchor="middle" opacity="0">已停止
+      <animate attributeName="opacity" values="0;0;0;1;1;0" keyTimes="0;0.78;0.8;0.84;0.97;1" dur="6s" repeatCount="indefinite"/>
+    </text>
+    <circle r="6" fill="#e53935">
+      <animateMotion path="M135,98 L595,98" keyPoints="0;0;0.196;0.196;0.402;0.402;0.598;0.598;0.804;0.804;1;1" keyTimes="0;0.05;0.15;0.25;0.35;0.45;0.55;0.65;0.75;0.85;0.95;1" calcMode="linear" dur="6s" repeatCount="indefinite"/>
+    </circle>
+    <text class="seg" x="180" y="142" text-anchor="middle">RST_STREAM</text>
+    <text class="seg" x="365" y="142" text-anchor="middle">中断上游流</text>
+    <text class="seg" x="550" y="142" text-anchor="middle">停止生成</text>
+  </g>
+
+  <text class="bad" x="24" y="200">情况 B：网关吞掉取消 ❌ —— 模型继续烧 GPU</text>
+  <g>
+    <rect x="40" y="216" width="95" height="44" rx="6" fill="#eceff1" stroke="#a8b4bd"/>
+    <text class="node" x="87" y="243" text-anchor="middle">客户端</text>
+    <line x1="135" y1="238" x2="225" y2="238" stroke="#90a4ae" stroke-width="2" marker-end="url(#ar)"/>
+    <rect x="225" y="216" width="95" height="44" rx="6" fill="#ffebee" stroke="#ef9a9a"/>
+    <text class="node" x="272" y="243" text-anchor="middle">网关</text>
+    <line x1="320" y1="238" x2="410" y2="238" stroke="#c0c0c0" stroke-width="2" stroke-dasharray="6,4"/>
+    <rect x="410" y="216" width="95" height="44" rx="6" fill="#eceff1" stroke="#a8b4bd"/>
+    <text class="node" x="457" y="243" text-anchor="middle">模型服务</text>
+    <line x1="505" y1="238" x2="595" y2="238" stroke="#c0c0c0" stroke-width="2" stroke-dasharray="6,4"/>
+    <rect x="595" y="216" width="95" height="44" rx="6" fill="#ffebee" stroke="#ef9a9a"/>
+    <text class="node" x="642" y="234" text-anchor="middle">GPU</text>
+    <text class="on" x="642" y="254" text-anchor="middle" opacity="1">仍在生成
+      <animate attributeName="opacity" values="1;0.35;1" dur="0.9s" repeatCount="indefinite"/>
+    </text>
+    <circle r="6" fill="#e53935" opacity="1">
+      <animateMotion path="M135,238 L320,238" keyPoints="0;0;1;1" keyTimes="0;0.1;0.3;1" calcMode="linear" dur="6s" repeatCount="indefinite"/>
+      <animate attributeName="opacity" values="1;1;1;0" keyTimes="0;0.3;0.9;1" dur="6s" repeatCount="indefinite"/>
+    </circle>
+    <text class="seg" x="180" y="282" text-anchor="middle">RST_STREAM</text>
+    <text class="bad" x="365" y="282" text-anchor="middle">网关未传递 ✖</text>
+    <text class="seg" x="550" y="282" text-anchor="middle">（没收到取消）</text>
+  </g>
+
+  <text class="bad" x="24" y="316">客户端已断开，模型服务与 GPU 仍在生成 → GPU 空烧，成本持续发生</text>
+  <text class="ft" x="20" y="346">验收：客户端点“停止”后立刻看模型服务日志 / GPU 利用率，确认生成真的停了，而不是“HTTP 状态看着正常”</text>
+</svg>

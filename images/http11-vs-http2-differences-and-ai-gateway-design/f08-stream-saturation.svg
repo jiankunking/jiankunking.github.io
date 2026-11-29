@@ -1,0 +1,61 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="720" height="320" viewBox="0 0 720 320">
+  <style>
+    text{font-family:"PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;fill:#333}
+    .h{font-size:15px;font-weight:600;fill:#111}
+    .t{font-size:12px;fill:#444}
+    .box{font-size:13px;font-weight:600}
+    .path{font-size:12px;fill:#444}
+    .warn{font-size:12px;fill:#d32f2f;font-weight:600}
+    .ft{font-size:12px;fill:#666}
+  </style>
+  <rect width="720" height="320" fill="#fff"/>
+  <text class="h" x="20" y="26">stream 满载后的两条路径（隐蔽的排队）</text>
+
+  <!-- 连接池示意 -->
+  <rect x="40" y="46" width="640" height="58" rx="8" fill="#f7f9fc" stroke="#9fb4e0"/>
+  <text class="t" x="56" y="68">一条 HTTP/2 连接，MAX_CONCURRENT_STREAMS = 100（示意值）</text>
+  <!-- 100 个小格 -->
+  <g fill="#5b8ff9">
+    <rect x="56" y="78" width="10" height="16"/><rect x="70" y="78" width="10" height="16"/>
+    <rect x="84" y="78" width="10" height="16"/><rect x="98" y="78" width="10" height="16"/>
+    <rect x="112" y="78" width="10" height="16"/><rect x="126" y="78" width="10" height="16"/>
+    <rect x="140" y="78" width="10" height="16"/><rect x="154" y="78" width="10" height="16"/>
+    <rect x="168" y="78" width="10" height="16"/><rect x="182" y="78" width="10" height="16"/>
+    <rect x="196" y="78" width="10" height="16"/><rect x="210" y="78" width="10" height="16"/>
+    <rect x="224" y="78" width="10" height="16"/><rect x="238" y="78" width="10" height="16"/>
+    <rect x="252" y="78" width="10" height="16"/><rect x="266" y="78" width="10" height="16"/>
+    <rect x="280" y="78" width="10" height="16"/><rect x="294" y="78" width="10" height="16"/>
+    <rect x="308" y="78" width="10" height="16"/><rect x="322" y="78" width="10" height="16"/>
+  </g>
+  <text class="t" x="344" y="91">… 流1~流100 全部使用中，每格 5 条流</text>
+  <text class="warn" x="570" y="91">已顶到上限</text>
+
+  <!-- 新请求 -->
+  <rect x="40" y="128" width="130" height="36" rx="6" fill="#fff3e0" stroke="#ffb74d"/>
+  <text class="box" x="105" y="151" text-anchor="middle" fill="#e65100">新请求到来</text>
+  <path d="M170,146 H240 M240,146 V96 M240,96 H300" stroke="#90a4ae" fill="none" marker-end="url(#arrow)"/>
+
+  <defs>
+    <marker id="arrow" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto">
+      <path d="M0,0 L8,4 L0,8 z" fill="#90a4ae"/>
+    </marker>
+  </defs>
+
+  <!-- 分支 -->
+  <path d="M170,146 H250 M250,146 V220 M250,220 H300" stroke="#90a4ae" fill="none" marker-end="url(#arrow)"/>
+
+  <!-- 路径A -->
+  <rect x="304" y="76" width="376" height="44" rx="6" fill="#e8f5e9" stroke="#81c784"/>
+  <text class="path" x="320" y="96" fill="#2e7d32">路径A：池里新建一条连接</text>
+  <text class="path" x="320" y="114" fill="#666">→ 建连/TLS 成本，但延迟可控</text>
+
+  <!-- 路径B -->
+  <rect x="304" y="198" width="376" height="44" rx="6" fill="#ffebee" stroke="#ef9a9a"/>
+  <text class="path" x="320" y="218" fill="#c62828">路径B：等待某条流结束</text>
+  <text class="path" x="320" y="236" fill="#666">→ 首 token 延迟 += 排队时间</text>
+
+  <!-- 为什么隐蔽 -->
+  <rect x="40" y="262" width="640" height="44" rx="6" fill="#f5f5f5" stroke="#b0b0b0"/>
+  <text class="warn" x="56" y="282">为什么隐蔽：连接数可能只有 3 条，监控看起来"非常健康"</text>
+  <text class="t" x="56" y="300">但活跃流已顶到上限，新请求在排队 —— 要看活跃 stream 数 / MAX_CONCURRENT_STREAMS 比例</text>
+</svg>
