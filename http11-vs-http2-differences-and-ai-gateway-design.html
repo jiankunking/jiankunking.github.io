@@ -353,14 +353,14 @@
         <i class="far fa-file-word"></i>
       </span>
       <span class="post-meta-item-text">本文字数：</span>
-      <span>19k</span>
+      <span>20k</span>
     </span>
     <span class="post-meta-item" title="阅读时长">
       <span class="post-meta-item-icon">
         <i class="far fa-clock"></i>
       </span>
       <span class="post-meta-item-text">阅读时长 &asymp;</span>
-      <span>17 分钟</span>
+      <span>18 分钟</span>
     </span>
 </div>
 
@@ -925,6 +925,47 @@
 <p>Higress 的计量链就是按上面这个折中做的：ai-proxy 强制注入 <code>stream_options.include_usage=true</code> 保证尾块必带 usage，ai-statistics / ai-token-ratelimit 虽逐事件过手、但只取 usage 字段，指标直接进 Envoy counter，唯一的跨进程调用是限流累计用的 Redis。而&quot;要看响应体&quot;最贵的形态是 ai-security-guard（内容审核）：对 SSE 直接暂停转发、按批攒、串行外呼内容安全服务再注回——比逐块送审更重，因为它把流停住了。</p>
 <p><strong>怎么缓解：为什么只有&quot;让连接分散&quot;有效</strong></p>
 <p>nginx 的 accept 分发机制已经演进三代（accept_mutex → SO_REUSEPORT → EPOLLEXCLUSIVE），但都只在<strong>认领的那一刻</strong>生效，连接一旦归了某个 worker 就不再迁移——accept 层调优帮不上忙。按有效性排序：<strong>让连接分散是唯一根治</strong>（入口 LB 多开连接、客户端侧多维持连接；加 worker 只是让分配更公平，总吞吐反而下降，凭空变不出 CPU）；其次是把重活移出 worker（OpenResty 的 <code>ngx.run_worker_thread()</code> 丢线程池，或改 C 模块）。Envoy 还有 listener 连接均衡可借（Higress 默认未开启，见 3.2），nginx 系没有对应机制。监控要看 per-worker 的 CPU、运行队列、活跃 stream 数——全局平均值会完全掩盖它。</p>
+<p><strong>Higress 的 CPU 会高吗：两种成因，先分清再查</strong></p>
+<p>&quot;CPU 过高&quot;在 Higress 上有两种完全不同的成因。<strong>成因一，总 CPU 高、每请求单价贵</strong>，按代价从大到小：</p>
+<div class="table-scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th>来源</th>
+<th>量级</th>
+<th>动作</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>oghttp2 默认值</td>
+<td>比 nghttp2 慢 15%~25% RPS/核；Higress 2.2.x 基于 Envoy 1.36，默认就是它</td>
+<td>设 <code>envoy.reloadable_features.http2_use_oghttp2=false</code> 切回，性价比最高的一刀</td>
+</tr>
+<tr>
+<td>HPACK 重编码</td>
+<td>h2 比 1.1 多约 5% CPU/请求、逐跳累加（<a href="#codec-cost">见上文</a>）</td>
+<td>跳数能减则减；先核对 codec 再测</td>
+</tr>
+<tr>
+<td>每数据块 × 每插件的 Wasm 过手</td>
+<td>流式响应每块都要为每个启用的 AI 插件做 hostcall + 拷贝 + SSE 帧解析，token 流速越高、插件越多越线性放大</td>
+<td>不需要的插件别挂</td>
+</tr>
+<tr>
+<td>大 JSON 响应缓冲</td>
+<td>非 SSE 响应默认攒批上限 100 MB 整体拷进 Wasm VM，超 200 MB 触发 VM rebuild（抖动）</td>
+<td>大响应走流式或调低上限</td>
+</tr>
+<tr>
+<td>内容审核</td>
+<td>ai-security-guard 暂停流 + 攒批 + 串行外呼，CPU 与延迟都最重</td>
+<td>非必要不开，开了按批大小压测</td>
+</tr>
+</tbody>
+</table></div>
+<p>Wasm 模式的定位要摆正：比 ExtProc 便宜（省掉每块的 protobuf 序列化、gRPC 与跨进程调度），比 Go / Rust 原生实现贵（多一道 VM 边界拷贝）——&quot;高不高&quot;取决于拿谁做基线。</p>
+<p><strong>成因二，单 worker 打满、总 CPU 看着正常</strong>：就是上面的连接倾斜，在 Higress 上照样存在且没有兜底——worker 绑连接不迁移、<code>exact_balance</code> 未暴露未开、worker 数按 CPU limit 自动推导且不绑核，表现为个别核 100%、其余闲着。总 CPU 和平均值永远看不出来，按 per-worker 指标看。</p>
+<p>排查顺序一步定方向：先分清总量高还是单 worker 高。总量高 → 先核对 codec（config dump 的 runtime 里看 <code>http2_use_oghttp2</code>）切 nghttp2 复测，再逐个摘 AI 插件做 A/B（火焰图里找 proxy-wasm / gjson / HPACK）；单 worker 高 → 回到&quot;让连接分散&quot;。</p>
 <div id="s-2-8"></div>
 <h3 id="2-8-优劣汇总">2.8 优劣汇总</h3>
 <p>两版的逐项对比见 <a href="#s-1-7">1.7 归层表</a>，这里只给结论：</p>
@@ -1519,7 +1560,7 @@
     <span class="post-meta-item-icon">
       <i class="fa fa-chart-line"></i>
     </span>
-    <span title="站点总字数">909k</span>
+    <span title="站点总字数">910k</span>
   </span>
 </div>
 <div class="busuanzi-count">
