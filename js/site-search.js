@@ -123,5 +123,7 @@
     loadIndex();
   });
 
-  if (typeof LocalSearch === 'function') new LocalSearch().highlightSearchWords(document.querySelector('.post-body'));
+  // LocalSearch 的构造函数按 `constructor({ path = '' })` 解构，不传参会直接抛
+  // TypeError，后面的高亮就不会执行。这里只需要高亮，不需要 path。
+  if (typeof LocalSearch === 'function') new LocalSearch({}).highlightSearchWords(document.querySelector('.post-body'));
 })();
