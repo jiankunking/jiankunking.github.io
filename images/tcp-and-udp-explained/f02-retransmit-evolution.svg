@@ -1,0 +1,49 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="720" height="430" viewBox="0 0 720 430">
+  <style>
+    text{font-family:"PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;fill:#333}
+    .h{font-size:15px;font-weight:600;fill:#111}
+    .s{font-size:13px;fill:#555}
+    .ft{font-size:12px;fill:#666}
+    .warn{font-size:12px;fill:#d32f2f}
+    .ok{font-size:12px;fill:#2ea169}
+  </style>
+  <rect width="720" height="430" fill="#ffffff"/>
+  <text class="h" x="20" y="26">图 2 · 重传三代演进：每一代都在补上一代的窟窿</text>
+
+  <!-- 第一代 -->
+  <rect x="30" y="48" width="660" height="106" rx="8" fill="#fafbfc" stroke="#c0c8d0"/>
+  <text class="s" x="46" y="72">第一代 · 超时重传 —— 死等 RTO</text>
+  <rect x="60" y="86" width="34" height="22" rx="3" fill="#5b8ff9"/><text class="ft" x="77" y="101" text-anchor="middle" fill="#fff">1</text>
+  <rect x="100" y="86" width="34" height="22" rx="3" fill="#5b8ff9"/><text class="ft" x="117" y="101" text-anchor="middle" fill="#fff">2</text>
+  <rect x="140" y="86" width="34" height="22" rx="3" fill="#eef0f3" stroke="#d32f2f" stroke-dasharray="3 2"/><text class="warn" x="157" y="101" text-anchor="middle">3✗</text>
+  <rect x="180" y="86" width="34" height="22" rx="3" fill="#fff3dd" stroke="#f5a623"/><text class="ft" x="197" y="101" text-anchor="middle" fill="#a35a00">4到</text>
+  <rect x="220" y="86" width="34" height="22" rx="3" fill="#fff3dd" stroke="#f5a623"/><text class="ft" x="237" y="101" text-anchor="middle" fill="#a35a00">5到</text>
+  <rect x="260" y="86" width="34" height="22" rx="3" fill="#fff3dd" stroke="#f5a623"/><text class="ft" x="277" y="101" text-anchor="middle" fill="#a35a00">6到</text>
+  <text class="ft" x="320" y="102">4、5、6 已到接收端，但不能交给应用</text>
+  <text class="ft" x="320" y="120">（累计确认卡在 3）</text>
+  <text class="warn" x="46" y="140">窟窿：RTO 长了恢复慢、短了误重传；只传 3 还是 3 之后全传？省带宽就慢，抢速度就浪费</text>
+
+  <!-- 第二代 -->
+  <rect x="30" y="170" width="660" height="106" rx="8" fill="#fafbfc" stroke="#c0c8d0"/>
+  <text class="s" x="46" y="194">第二代 · 快速重传 —— 数据驱动，不等超时</text>
+  <text class="ft" x="60" y="222">发送 1 2 3✗ 4 5 6 → 每个乱序到达都触发一个重复 ACK，凑满 3 个 ACK=3</text>
+  <rect x="60" y="232" width="56" height="20" rx="3" fill="#e0ecff"/><text class="ft" x="88" y="246" text-anchor="middle">ACK=3</text>
+  <rect x="126" y="232" width="56" height="20" rx="3" fill="#e0ecff"/><text class="ft" x="154" y="246" text-anchor="middle">ACK=3</text>
+  <rect x="192" y="232" width="56" height="20" rx="3" fill="#e0ecff"/><text class="ft" x="220" y="246" text-anchor="middle">ACK=3</text>
+  <path d="M262,242 L300,242" stroke="#5b8ff9" stroke-width="2" marker-end="url(#ar)"/>
+  <rect x="312" y="232" width="70" height="20" rx="3" fill="#5b8ff9"/><text class="ft" x="347" y="246" text-anchor="middle" fill="#fff">重传 3</text>
+  <text class="warn" x="46" y="268">窟窿：丢 1 个还是丢一串？盲发一次未必够（3 个重复 ACK 只证明"有缺口"）</text>
+
+  <!-- 第三代 -->
+  <rect x="30" y="292" width="660" height="112" rx="8" fill="#f7f9fc" stroke="#9fb4e0"/>
+  <text class="s" x="46" y="316">第三代 · SACK / D-SACK —— 把话说清楚</text>
+  <text class="ft" x="60" y="342">SACK 附带"我还收到了哪些零散片段"（RFC 2018）→ 发送端精确补缺；</text>
+  <text class="ft" x="60" y="362">D-SACK（RFC 2883）反过来告诉发送端"这段你重传多了" → 推断是包丢、ACK 丢、还是 RTO 设小了（结合时间线）</text>
+  <text class="ok" x="46" y="390">到这里 TCP 才算真正"看见"了网络（代价：SACK 选项可被滥用做攻击面，接收端可反悔 Reneging）</text>
+
+  <defs>
+    <marker id="ar" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto">
+      <path d="M0,0 L8,4 L0,8 z" fill="#5b8ff9"/>
+    </marker>
+  </defs>
+</svg>

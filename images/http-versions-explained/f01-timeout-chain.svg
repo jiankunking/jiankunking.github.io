@@ -1,0 +1,57 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="720" height="330" viewBox="0 0 720 330">
+  <style>
+    text{font-family:"PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;fill:#333}
+    .h{font-size:15px;font-weight:600;fill:#111}
+    .s{font-size:13px;fill:#555}
+    .lab{font-size:13px;fill:#666}
+    .ft{font-size:12px;fill:#666}
+    .warn{font-size:12px;fill:#d32f2f}
+    .ok{font-size:12px;fill:#2ea169}
+    .tiny{font-size:11px;fill:#fff}
+  </style>
+  <rect width="720" height="330" fill="#ffffff"/>
+  <text class="h" x="20" y="26">图 1 · 空闲清理顺序（经验规则）：复用端先淘汰，别让中间设备先静默关</text>
+
+  <!-- 超时链条 -->
+  <rect x="30" y="60" width="150" height="44" rx="8" fill="#d7f5e6" stroke="#2ea169"/>
+  <text class="ft" x="105" y="80" text-anchor="middle">客户端连接池 idle</text>
+  <text class="ok" x="105" y="100" text-anchor="middle">30s（最先关）</text>
+
+  <path d="M186,82 L222,82" stroke="#2ea169" stroke-width="2" marker-end="url(#ar4)"/>
+
+  <rect x="228" y="60" width="150" height="44" rx="8" fill="#e0ecff" stroke="#5b8ff9"/>
+  <text class="ft" x="303" y="80" text-anchor="middle">上游连接 idle</text>
+  <text class="ft" x="303" y="100" text-anchor="middle">60s</text>
+
+  <path d="M384,82 L420,82" stroke="#5b8ff9" stroke-width="2" marker-end="url(#ar4)"/>
+
+  <rect x="426" y="60" width="150" height="44" rx="8" fill="#fff3dd" stroke="#f5a623"/>
+  <text class="ft" x="501" y="80" text-anchor="middle">LB 空闲超时</text>
+  <text class="ft" x="501" y="100" text-anchor="middle">300s</text>
+
+  <path d="M582,82 L618,82" stroke="#f5a623" stroke-width="2" marker-end="url(#ar4)"/>
+
+  <rect x="624" y="60" width="70" height="44" rx="8" fill="#fdeaea" stroke="#d32f2f"/>
+  <text class="ft" x="659" y="80" text-anchor="middle">服务端</text>
+  <text class="warn" x="659" y="100" text-anchor="middle">600s</text>
+
+  <text class="ft" x="30" y="122">经验排序，不是铁律：每条连接上复用端先淘汰（两段连接各摆各的）；keepalive 计时另算，见下框</text>
+
+  <!-- 顺序摆反的事故 -->
+  <rect x="30" y="130" width="660" height="86" rx="8" fill="#fdeaea" stroke="#d32f2f"/>
+  <text class="warn" x="46" y="156">顺序摆反的事故（假设池 idle 60s > LB 空闲 30s）——压测复现不了，低流量才炸：</text>
+  <text class="ft" x="46" y="180">t=0 请求完成、连接归池 → t=30s LB 先关（若 LB 空闲=30s，客户端不知情，池里仍标"可用"）</text>
+  <text class="ft" x="46" y="202">t=60s 池才到 idle 上限，复用这条"活连接" → RST / EOF / 502 —— 偶发 reset 的头号根因</text>
+
+  <!-- 另一个深坑 -->
+  <rect x="30" y="232" width="660" height="76" rx="8" fill="#fff3dd" stroke="#f5a623"/>
+  <text class="warn" x="46" y="258">更深的坑：keepalive 会被重传优先级压住（有赞实践）</text>
+  <text class="ft" x="46" y="282">发送缓冲区有未确认数据时走重传路径而非 keepalive：tcp_retries2 默认 15 ≈ 924 秒才感知断连</text>
+  <text class="ft" x="46" y="302">解：按故障发现目标定 tcp_retries2（RFC 1122 下限≈8）+ 应用层心跳不能省（协议层心跳 ≠ 应用层探活）</text>
+
+  <defs>
+    <marker id="ar4" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto">
+      <path d="M0,0 L8,4 L0,8 z" fill="#8a97a5"/>
+    </marker>
+  </defs>
+</svg>

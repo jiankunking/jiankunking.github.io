@@ -1,0 +1,79 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="720" height="370" viewBox="0 0 720 370">
+  <style>
+    text{font-family:"PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;fill:#333}
+    .h{font-size:15px;font-weight:600;fill:#111}
+    .s{font-size:13px;fill:#555}
+    .lab{font-size:13px;fill:#666}
+    .ft{font-size:12px;fill:#666}
+    .warn{font-size:12px;fill:#d32f2f}
+    .tiny{font-size:11px;fill:#fff}
+  </style>
+  <rect width="720" height="370" fill="#ffffff"/>
+  <text class="h" x="20" y="26">动图 3 · UDP 静默丢包：缓冲区一满直接扔，发送端毫不知情</text>
+
+  <!-- 路径 -->
+  <rect x="30" y="70" width="120" height="40" rx="6" fill="#e0ecff" stroke="#5b8ff9"/>
+  <text class="ft" x="90" y="95" text-anchor="middle">网卡</text>
+
+  <path d="M158,90 L198,90" stroke="#9aa7b4" stroke-width="2" marker-end="url(#ar3)"/>
+
+  <rect x="206" y="70" width="150" height="40" rx="6" fill="#e0ecff" stroke="#5b8ff9"/>
+  <text class="ft" x="281" y="95" text-anchor="middle">内核收包队列</text>
+
+  <path d="M364,90 L404,90" stroke="#9aa7b4" stroke-width="2" marker-end="url(#ar3)"/>
+
+  <!-- socket 缓冲区 -->
+  <rect x="412" y="52" width="180" height="76" rx="6" fill="#fff3dd" stroke="#f5a623"/>
+  <text class="lab" x="502" y="72" text-anchor="middle">socket 缓冲区 SO_RCVBUF</text>
+  <g>
+    <rect x="424" y="82" width="156" height="18" rx="3" fill="#f5a623"/>
+    <text class="tiny" x="502" y="95" text-anchor="middle">满了就直接丢 ✗（静默！）</text>
+    <text class="warn" x="502" y="118" text-anchor="middle">UdpRcvbufErrors++</text>
+    <animate attributeName="opacity" values="1;1;0.55;1;1" keyTimes="0;0.86333;0.90667;0.94667;1" dur="30s" repeatCount="indefinite"/>
+  </g>
+
+  <path d="M600,90 L634,90" stroke="#9aa7b4" stroke-width="2" marker-end="url(#ar3)"/>
+
+  <rect x="640" y="70" width="60" height="40" rx="6" fill="#d7f5e6" stroke="#2ea169"/>
+  <text class="ft" x="670" y="95" text-anchor="middle">应用</text>
+
+  <!-- 流动的数据包：一条主线依次慢飞，包4 在缓冲区被丢 -->
+  <g opacity="0">
+    <rect x="30" y="150" width="52" height="24" rx="4" fill="#5b8ff9"/>
+    <text class="tiny" x="56" y="166" text-anchor="middle">包1</text>
+    <animateTransform attributeName="transform" type="translate" values="0,0;0,0;610,0;610,0" keyTimes="0;0.06333;0.21333;1" dur="30s" repeatCount="indefinite"/>
+    <animate attributeName="opacity" values="0;0;1;1;0;0" keyTimes="0;0.04;0.06333;0.21333;0.23667;1" dur="30s" repeatCount="indefinite"/>
+  </g>
+  <g opacity="0">
+    <rect x="30" y="150" width="52" height="24" rx="4" fill="#5b8ff9"/>
+    <text class="tiny" x="56" y="166" text-anchor="middle">包2</text>
+    <animateTransform attributeName="transform" type="translate" values="0,0;0,0;610,0;610,0" keyTimes="0;0.28;0.43;1" dur="30s" repeatCount="indefinite"/>
+    <animate attributeName="opacity" values="0;0;1;1;0;0" keyTimes="0;0.25667;0.28;0.43;0.45333;1" dur="30s" repeatCount="indefinite"/>
+  </g>
+  <g opacity="0">
+    <rect x="30" y="150" width="52" height="24" rx="4" fill="#5b8ff9"/>
+    <text class="tiny" x="56" y="166" text-anchor="middle">包3</text>
+    <animateTransform attributeName="transform" type="translate" values="0,0;0,0;610,0;610,0" keyTimes="0;0.49667;0.64667;1" dur="30s" repeatCount="indefinite"/>
+    <animate attributeName="opacity" values="0;0;1;1;0;0" keyTimes="0;0.47333;0.49667;0.64667;0.67;1" dur="30s" repeatCount="indefinite"/>
+  </g>
+  <!-- 被丢的包：飞到缓冲区就慢慢消失 -->
+  <g opacity="0">
+    <rect x="30" y="150" width="52" height="24" rx="4" fill="#d32f2f"/>
+    <text class="tiny" x="56" y="166" text-anchor="middle">包4</text>
+    <animateTransform attributeName="transform" type="translate" values="0,0;0,0;382,0;382,0" keyTimes="0;0.71333;0.86333;1" dur="30s" repeatCount="indefinite"/>
+    <animate attributeName="opacity" values="0;0;1;1;0;0" keyTimes="0;0.69;0.71333;0.86333;0.92;1" dur="30s" repeatCount="indefinite"/>
+  </g>
+
+  <!-- 对比 TCP -->
+  <rect x="30" y="216" width="660" height="126" rx="8" fill="#f7f9fc" stroke="#9fb4e0"/>
+  <text class="s" x="46" y="242">TCP 可以通告零窗口，让对端暂停发送新数据。</text>
+  <text class="s" x="46" y="266">UDP 没有窗口通告：接收缓冲区满时丢弃数据报，不通知发送端。</text>
+  <text class="warn" x="46" y="292">本机抓到了、应用没读到：核对 UdpRcvbufErrors 和该 socket 的丢弃数。</text>
+  <text class="ft" x="46" y="314">本机没抓到：先确认抓包位置和过滤条件，再查网卡与网络路径。</text>
+
+  <defs>
+    <marker id="ar3" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto">
+      <path d="M0,0 L8,4 L0,8 z" fill="#9aa7b4"/>
+    </marker>
+  </defs>
+</svg>
