@@ -324,7 +324,7 @@
         <i class="far fa-file-word"></i>
       </span>
       <span class="post-meta-item-text">本文字数：</span>
-      <span>8.4k</span>
+      <span>9k</span>
     </span>
     <span class="post-meta-item" title="阅读时长">
       <span class="post-meta-item-icon">
@@ -358,7 +358,7 @@
 <p>1.0 时代每个请求都要新建 TCP 连接，一次三路握手加慢启动，每个资源都交一遍税，网络再快页面也慢。1.1 的核心解药是持久连接（Keep-Alive，默认开启），一条连接跑多个请求：HTTP 层面是若干次独立的请求/响应，底下始终是同一条 TCP 连接。</p>
 <figure class="highlight plaintext"><div class="table-scroll" tabindex="0"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br></pre></td><td class="code"><pre><span class="line">1.0：握手 → GET /index.html → 响应 → 关闭</span><br><span class="line">     握手 → GET /a.png → 响应 → 关闭</span><br><span class="line">1.1：握手 → GET /index.html → 响应 → GET /a.png → 响应 → ...</span><br></pre></td></tr></table></div></figure>
 <p>同样是两个资源，1.0 交两遍握手税，1.1 只交一遍：连接建好后不关，上一个响应收完立刻在同一条连接上发下一个请求，握手加慢启动的成本摊到几十个资源上。</p>
-<p>围绕它 1.1 还定下几件沿用至今的事：Host 头（多个域名指向同一 IP，服务器得知道你找谁，虚拟主机、CDN、网关路由的地基）；Chunked（上面说的）；缓存协商体系（ETag、Cache-Control、条件请求）；内容协商（Accept-Encoding/Type/Language）。还有个理论上有、现实中死掉的东西——Pipeline：不等响应就能发下一个请求。它死于自身的队头阻塞，一旦中间某个响应卡住，后面全部无法重试也无法归属，浏览器纷纷禁用。这是&quot;协议设计理论很美、工程上没人用&quot;的经典案例，也提前剧透了 1.1 的病根。</p>
+<p>围绕它 1.1 还定下几件沿用至今的事：Host 头（多个域名指向同一 IP，服务器得知道你找谁，虚拟主机、CDN、网关路由的地基）；Chunked（上面说的）；缓存协商体系（ETag、Cache-Control、条件请求）；内容协商（Accept-Encoding/Type/Language）。还有个理论上有、现实中死掉的东西——Pipeline：不等响应就能发下一个请求。它死于两件事：一是自身的队头阻塞，一旦中间某个响应卡住，后面全部无法重试也无法归属；二是当年反向代理、CDN、网关对它实现得一塌糊涂，响应乱序、边界错判层出不穷——协议背一半锅，中间件背另一半。浏览器纷纷禁用。这是&quot;协议设计理论很美、工程上没人用&quot;的经典案例，也提前剧透了 1.1 的病根。</p>
 <h3 id="留下的病：连接内排队">留下的病：连接内排队</h3>
 <p>Keep-Alive 没动那个前提：一条连接上，请求和响应必须一一对应、按序返回，这是&quot;空行分隔头、长度界定 body&quot;的解析方式决定的。于是第 1 个请求慢，第 2、3、4 个响应就算在服务端准备好了也发不出来，哪怕它们毫不相干。</p>
 <p>浏览器的应对是开 6 条连接，把一条队排成六条队——注意这是浏览器按域名（origin）自己设的并发上限，不是协议规定：RFC 只建议客户端限制并发、推荐值是 2，Chrome/Firefox/Safari 落地成约 6 条，curl、Python requests 这类工具则没有这个限制。历史上所有前端优化——域名分片、雪碧图、JS/CSS 合并——全是&quot;6 连接上限&quot;这个前提的产物。弄懂这个前提也就弄懂了 HTTP/2 时代为什么要反着做：新版本一个域名只要一条连接，域名开得越多连接反而越多，该做的是合并 origin。</p>
@@ -394,7 +394,7 @@
 <p>最常见的升级路径是超大头，两头都通向连接事故：硬解，压缩炸弹（压缩后很小、解出来爆内存）灌爆解码器；掐在半路，共享状态当场错位。网关要用 max_header_list_size 把它摁死在流级：握手时双方互发 <code>SETTINGS_MAX_HEADER_LIST_SIZE</code>，声明头列表的大小上限——口径是<strong>整个头列表</strong>的解压后总大小（全部字段的名+值合计，每个字段再记 32 字节开销），不是单个字段。有了事先划下的界限，超标请求在流级就被掐掉（RST_STREAM 或回 431 Request Header Fields Too Large）：一个请求死，连接和别的流活着。配置在网关：Envoy 的 max_request_headers_kb、Nginx 的 large_client_header_buffers（1.25.1 起接管头尺寸，旧的 http2_max_header_size 已废弃）。</p>
 <p><strong>流控窗口里有道算术题。</strong> RFC 默认初始窗口 65535 字节，100ms 往返链路上：64KB ÷ 0.1s ≈ 5Mbps——这是额度维持在初始值时的估算，不是协议上限。实现不主动发 WINDOW_UPDATE 补窗，大文件就是龟速（额度用完就停）；开太大反过来灌爆慢客户端内存。上线前压大文件场景，别信默认值。</p>
 <h3 id="两个被高估的特性">两个被高估的特性</h3>
-<p>Server Push 已经死了，Chrome 2022 年移除支持。推了用户缓存里已有的资源纯属烧带宽，客户端能禁用推送或用 RST_STREAM 取消单条，但带宽已经花了，缓存不一致时更糟。流优先级也基本无效，依赖树加权重那套浏览器不按它调度，Chrome 后来也弃了旧方案；加载顺序用 preload 和关键资源内联解决。</p>
+<p>Server Push 在公网浏览器场景已经死了，Chrome 2022 年移除支持。但要说清边界：协议能力没被废除，PUSH_PROMISE 帧还在，Envoy 这类网关和自研客户端的私有链路依旧可用——死掉的是公网浏览器这条价值链：推了用户缓存里已有的资源纯属烧带宽，客户端能禁用推送或用 RST_STREAM 取消单条，但带宽已经花了，缓存不一致时更糟。流优先级在浏览器场景也基本无效，依赖树加权重那套浏览器不按它调度，Chrome 后来也弃了旧方案（RFC 9113 修订时把这套依赖树标记为废弃，现行的是 RFC 9218 可扩展优先级：urgency + incremental 两个标量参数，走 Priority 头字段或 PRIORITY_UPDATE 帧，实现轻得多）；自研客户端若真要做精细调度，可以在私有链路上自己安排帧的发送顺序，不依赖这套信令。公网场景加载顺序用 preload 和关键资源内联解决。</p>
 <p>0-RTT 的钥匙其实在 TLS 1.3 手里：全握手时服务器发一张会话票据（PSK），下次回来客户端凭它自己算出早期密钥，把应用数据连着 ClientHello 一起发出——第一发就带数据，不等回话；TLS 1.2 的会话恢复仍要等服务器回一拍，没有这个窗口。HTTP/2 的请求帧正好整段打包成这份&quot;早数据&quot;，所以说 2 + TLS1.3 可以 0-RTT，与 HTTP 版本无关，谁住在 TLS 里谁受益。账要算全：TCP 的 1 RTT 躲不掉，新连接是 1 RTT 发出请求，连接复用才是真 0 RTT（最后一层要到 QUIC 才清掉）。</p>
 <p>代价也在这里：早数据没有防重放保护——没有往返，服务器拿不到新鲜性证明，截获者把密文原样重发，服务器分不清是重放还是新请求，可能造成重复下单。所以 0-RTT 只许放可安全重放的请求（一般是幂等 GET），服务端也可以直接拒收早数据（HTTP 回 425 Too Early）；这条纪律到 HTTP/3 继续有效。</p>
 <p>给 HTTP/2 一句话定位：多路复用和头部压缩的钱赚了，TCP 的三宗罪——按序交付、四元组绑死、握手叠加——一条没治。</p>
@@ -409,7 +409,7 @@
 <p>QPACK 是 HPACK 的地基重建。HPACK 动态表要两端按同样顺序更新，前提是帧按序到达——QUIC 帧可能乱序，前提没了。QPACK 改用两条单向流干活：一条发字典更新、一条回 ACK，乱序也安全，代价是压缩率略低于 HPACK，而且引用了未到字典项的请求流要等它到（blocked stream），这是明码标价的交换。</p>
 <h3 id="代价清单">代价清单</h3>
 <ul>
-<li><strong>一部分网络封 UDP 443</strong>（RFC 9308 引用的早期测量是 3%~5% 的网络阻断全部 UDP，只当量级参考）：企业防火墙、部分运营商、公共 Wi-Fi。表现是&quot;h3 完全连不上但 h2 正常&quot;。所以 Alt-Svc 协商 + 赛马回退（Happy Eyeballs 式：同时试 h3/h2，谁先通用谁）是标配，<strong>h3 协商成功率和回退率是要盯的生产指标</strong>——最常见的事故形态是&quot;静默回退&quot;：一切正常只是 3 的收益为零，页面照开，不主动测协商就永远发现不了。</li>
+<li><strong>一部分网络封 UDP 443</strong>（RFC 9308 引用的早期测量是 3%~5% 的网络阻断全部 UDP，只当量级参考）：企业防火墙、部分运营商、公共 Wi-Fi。比&quot;拦 UDP 端口&quot;更阴的形态是安全设备深度识别 QUIC 握手特征后主动丢包——端口放行、包照样消失，防火墙规则查不出问题。表现都是&quot;h3 完全连不上但 h2 正常&quot;。所以 Alt-Svc 协商 + 赛马回退（Happy Eyeballs 式：同时试 h3/h2，谁先通用谁）是标配，<strong>h3 协商成功率和回退率是要盯的生产指标</strong>——最常见的事故形态是&quot;静默回退&quot;：一切正常只是 3 的收益为零，页面照开，不主动测协商就永远发现不了。</li>
 <li><strong>CPU 账单</strong>：用户态加密、无 TCP 那样的网卡硬件卸载（直到 UDP 分段卸载 USO 普及），服务端开 3 后 CPU 涨一截常见，公开部署报告从个位数到数倍都有，取决于硬件卸载和实现；上线用自己的流量测每请求 CPU，别照抄区间。按连接数限流，灰度盯曲线。</li>
 <li><strong>五元组中间设备会掐死迁移</strong>：五元组 = 四元组 + 协议号，状态防火墙、老 LB 按五元组做连接跟踪，连接迁移到新四元组就被丢——&quot;实验室里好好的，公司 VPN 后面就断&quot;的经典来源。自研接入层必须按 CID 做会话保持，不按五元组转发 QUIC 包。</li>
 <li><strong>排障换了世界</strong>：tcpdump 里全是加密 UDP，传统基于 TCP 连接的 APM 抓瞎。靠 qlog 结构化日志（丢包、RTT、cwnd 都在里面）+ 网关埋点（区分&quot;被封&quot; vs &quot;握手失败&quot; vs &quot;超时&quot;）+ 验证实际协商了什么协议（服务端开了 h3 不代表请求真走了 h3）。</li>
@@ -478,14 +478,14 @@
 </tr>
 </tbody>
 </table></div>
-<p><strong>选型</strong>：机房内部、低丢包、稳定链路，HTTP/2 够好，上 HTTP/3 的收益有限而 CPU/排障成本实打实，这些环境里&quot;丢包少&quot;意味着 HOL 病发不了。面向公网、移动、弱网（高丢包、频繁换网、跨国 RTT），HTTP/3 的三个答案每条都打在痛处，收益显著。gRPC 这类流式 RPC 默认就走 HTTP/2 的多路复用和流控（1.1 的队头阻塞对流式是灾难），移动端弱网场景再评估 HTTP/3。无论开哪版，<strong>TCP 版 HTTP 的回退通道必须留着</strong>（h3 一般退到 h2，不必一律退 1.1），Alt-Svc 和 ALPN 替你兜住老设备。</p>
+<p><strong>选型</strong>：机房内部、低丢包、稳定链路，HTTP/2 够好，上 HTTP/3 的收益有限而 CPU/排障成本实打实，这些环境里&quot;丢包少&quot;意味着 HOL 病发不了。例外是内网高带宽大文件/流式传输（模型推理、大文件分片）：丢包少只说明 HOL 不发作，单条 TCP 连接的拥塞窗口和流控窗口照样是天花板，这类场景拿真实流量压测对比，别被&quot;内网&quot;二字劝退。面向公网、移动、弱网（高丢包、频繁换网、跨国 RTT），HTTP/3 的三个答案每条都打在痛处，收益显著。gRPC 这类流式 RPC 默认就走 HTTP/2 的多路复用和流控（1.1 的队头阻塞对流式是灾难），内网微服务里它已是事实标准，选型惯性排在性能收益前面是常态——这是合理的工程决策，不是技术盲区；移动端弱网场景再评估 HTTP/3。无论开哪版，<strong>TCP 版 HTTP 的回退通道必须留着</strong>（h3 一般退到 h2，不必一律退 1.1），Alt-Svc 和 ALPN 替你兜住老设备。</p>
 <p>升级协议还有两件事：一是标准的红利比自研大，跟着工业标准走，开源生态和协作效率是白送的；二是每个版本配一套新观测，1.1 看连接数和池复用率，2 看 GOAWAY/RST 计数和流级错误，3 看 h3 协商率、回退率、0-RTT 成功率、qlog 丢包指标。没有配套观测的升级，出了问题只能猜。</p>
 <h2 id="最终结论">最终结论</h2>
 <p>回主线：1.1 的病是应用层排队；2 治好它，代价是所有请求共用一条 TCP 字节流，缺口后面的字节全等；3 把可靠交付拆到每条流，代价是 CPU、排障复杂度和封 UDP 的网络。要不要上 HTTP/3 落在自己的环境：机房低丢包先跑 2，公网、移动、弱网值得测 3，回退通道永远留着；上线盯 h3 协商率、回退率、GOAWAY/RST 计数和每请求 CPU。HTTP 语义三十年没变，变的一直是底下那层——一层修不动的时候，答案往往在它下面一层。</p>
 <h2 id="参考资料">参考资料</h2>
 <ul>
 <li>现行基础规范：<a target="_blank" rel="noopener" href="https://www.rfc-editor.org/rfc/rfc9110">RFC 9110</a>（HTTP 语义）、<a target="_blank" rel="noopener" href="https://www.rfc-editor.org/rfc/rfc9111">RFC 9111</a>（缓存）、<a target="_blank" rel="noopener" href="https://www.rfc-editor.org/rfc/rfc9112">RFC 9112</a>（HTTP/1.1 报文与连接）；历史版本：RFC 2068（1997）→ RFC 2616（1999）→ RFC 7230~7235（2014，已被 9110~9112 取代）</li>
-<li><a target="_blank" rel="noopener" href="https://www.rfc-editor.org/rfc/rfc7540">RFC 7540</a>（HTTP/2 初版，已被 <a target="_blank" rel="noopener" href="https://www.rfc-editor.org/rfc/rfc9113">RFC 9113</a> 取代）、<a target="_blank" rel="noopener" href="https://www.rfc-editor.org/rfc/rfc7541">RFC 7541</a>（HPACK）、<a target="_blank" rel="noopener" href="https://www.rfc-editor.org/rfc/rfc9000">RFC 9000</a>（QUIC）、<a target="_blank" rel="noopener" href="https://www.rfc-editor.org/rfc/rfc9114">RFC 9114</a>（HTTP/3）、<a target="_blank" rel="noopener" href="https://www.rfc-editor.org/rfc/rfc9204">RFC 9204</a>（QPACK）</li>
+<li><a target="_blank" rel="noopener" href="https://www.rfc-editor.org/rfc/rfc7540">RFC 7540</a>（HTTP/2 初版，已被 <a target="_blank" rel="noopener" href="https://www.rfc-editor.org/rfc/rfc9113">RFC 9113</a> 取代）、<a target="_blank" rel="noopener" href="https://www.rfc-editor.org/rfc/rfc7541">RFC 7541</a>（HPACK）、<a target="_blank" rel="noopener" href="https://www.rfc-editor.org/rfc/rfc9218">RFC 9218</a>（可扩展优先级，取代 7540 的依赖树方案）、<a target="_blank" rel="noopener" href="https://www.rfc-editor.org/rfc/rfc9000">RFC 9000</a>（QUIC）、<a target="_blank" rel="noopener" href="https://www.rfc-editor.org/rfc/rfc9114">RFC 9114</a>（HTTP/3）、<a target="_blank" rel="noopener" href="https://www.rfc-editor.org/rfc/rfc9204">RFC 9204</a>（QPACK）</li>
 <li><a target="_blank" rel="noopener" href="https://http.dev/">http.dev</a>（每个版本的报文级讲解）</li>
 <li>酷壳《<a target="_blank" rel="noopener" href="https://coolshell.org/articles/19840.html">HTTP 的前世今生</a>》</li>
 <li>姊妹篇：<a href="/tcp-and-udp-explained.html">讲明白 TCP 和 UDP：序号账本、两个窗口与生产避坑</a></li>
@@ -610,7 +610,7 @@
     <span class="post-meta-item-icon">
       <i class="fa fa-chart-line"></i>
     </span>
-    <span title="站点总字数">928k</span>
+    <span title="站点总字数">930k</span>
   </span>
 </div>
 <div class="busuanzi-count">
