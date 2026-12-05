@@ -1,4 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="720" height="370" viewBox="0 0 720 370">
+<svg xmlns="http://www.w3.org/2000/svg" width="720" height="370" viewBox="0 0 720 370" role="img" aria-labelledby="03-udp-silent-drop-title 03-udp-silent-drop-desc">
+  <title id="03-udp-silent-drop-title">UDP 接收缓冲区满后的静默丢包</title>
+  <desc id="03-udp-silent-drop-desc">接收缓冲区已满时，包 4 到达本机但被丢弃，接收端计数增加，应用和发送端都不会收到这次丢弃的通知。</desc>
   <style>
     text{font-family:"PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;fill:#333}
     .h{font-size:15px;font-weight:600;fill:#111}
@@ -7,6 +9,11 @@
     .ft{font-size:12px;fill:#666}
     .warn{font-size:12px;fill:#d32f2f}
     .tiny{font-size:11px;fill:#fff}
+    .badge{font-size:11px;fill:#431f00}
+    @media (prefers-reduced-motion: reduce), print{
+      .packet{display:none}
+      .outcome{opacity:1!important}
+    }
   </style>
   <rect width="720" height="370" fill="#ffffff"/>
   <text class="h" x="20" y="26">动图 3 · UDP 静默丢包：缓冲区一满直接扔，发送端毫不知情</text>
@@ -25,11 +32,15 @@
   <!-- socket 缓冲区 -->
   <rect x="412" y="52" width="180" height="76" rx="6" fill="#fff3dd" stroke="#f5a623"/>
   <text class="lab" x="502" y="72" text-anchor="middle">socket 缓冲区 SO_RCVBUF</text>
-  <g>
+  <g class="outcome">
     <rect x="424" y="82" width="156" height="18" rx="3" fill="#f5a623"/>
-    <text class="tiny" x="502" y="95" text-anchor="middle">满了就直接丢 ✗（静默！）</text>
-    <text class="warn" x="502" y="118" text-anchor="middle">UdpRcvbufErrors++</text>
-    <animate attributeName="opacity" values="1;1;0.55;1;1" keyTimes="0;0.86333;0.90667;0.94667;1" dur="30s" repeatCount="indefinite"/>
+    <text class="badge" x="502" y="95" text-anchor="middle">接收缓冲区已满</text>
+    <animate attributeName="opacity" values="0;0;1;1" keyTimes="0;0.57;0.62;1" dur="8s" fill="freeze"/>
+  </g>
+  <g class="outcome">
+    <text class="warn" x="502" y="118" text-anchor="middle">UdpRcvbufErrors +1</text>
+    <text class="warn" x="502" y="165" text-anchor="middle">× 包 4 未交给应用</text>
+    <animate attributeName="opacity" values="0;0;1;1" keyTimes="0;0.89;0.94;1" dur="8s" fill="freeze"/>
   </g>
 
   <path d="M600,90 L634,90" stroke="#9aa7b4" stroke-width="2" marker-end="url(#ar3)"/>
@@ -37,31 +48,31 @@
   <rect x="640" y="70" width="60" height="40" rx="6" fill="#d7f5e6" stroke="#2ea169"/>
   <text class="ft" x="670" y="95" text-anchor="middle">应用</text>
 
-  <!-- 流动的数据包：一条主线依次慢飞，包4 在缓冲区被丢 -->
-  <g opacity="0">
+  <!-- 包 1–3 正常交付 -->
+  <g class="packet" opacity="0" aria-hidden="true">
     <rect x="30" y="150" width="52" height="24" rx="4" fill="#5b8ff9"/>
     <text class="tiny" x="56" y="166" text-anchor="middle">包1</text>
-    <animateTransform attributeName="transform" type="translate" values="0,0;0,0;610,0;610,0" keyTimes="0;0.06333;0.21333;1" dur="30s" repeatCount="indefinite"/>
-    <animate attributeName="opacity" values="0;0;1;1;0;0" keyTimes="0;0.04;0.06333;0.21333;0.23667;1" dur="30s" repeatCount="indefinite"/>
+    <animateTransform attributeName="transform" type="translate" values="0,0;0,0;610,0;610,0" keyTimes="0;0.03;0.16;1" dur="8s"/>
+    <animate attributeName="opacity" values="0;0;1;1;0;0" keyTimes="0;0.01;0.03;0.16;0.19;1" dur="8s"/>
   </g>
-  <g opacity="0">
+  <g class="packet" opacity="0" aria-hidden="true">
     <rect x="30" y="150" width="52" height="24" rx="4" fill="#5b8ff9"/>
     <text class="tiny" x="56" y="166" text-anchor="middle">包2</text>
-    <animateTransform attributeName="transform" type="translate" values="0,0;0,0;610,0;610,0" keyTimes="0;0.28;0.43;1" dur="30s" repeatCount="indefinite"/>
-    <animate attributeName="opacity" values="0;0;1;1;0;0" keyTimes="0;0.25667;0.28;0.43;0.45333;1" dur="30s" repeatCount="indefinite"/>
+    <animateTransform attributeName="transform" type="translate" values="0,0;0,0;610,0;610,0" keyTimes="0;0.21;0.34;1" dur="8s"/>
+    <animate attributeName="opacity" values="0;0;1;1;0;0" keyTimes="0;0.19;0.21;0.34;0.37;1" dur="8s"/>
   </g>
-  <g opacity="0">
+  <g class="packet" opacity="0" aria-hidden="true">
     <rect x="30" y="150" width="52" height="24" rx="4" fill="#5b8ff9"/>
     <text class="tiny" x="56" y="166" text-anchor="middle">包3</text>
-    <animateTransform attributeName="transform" type="translate" values="0,0;0,0;610,0;610,0" keyTimes="0;0.49667;0.64667;1" dur="30s" repeatCount="indefinite"/>
-    <animate attributeName="opacity" values="0;0;1;1;0;0" keyTimes="0;0.47333;0.49667;0.64667;0.67;1" dur="30s" repeatCount="indefinite"/>
+    <animateTransform attributeName="transform" type="translate" values="0,0;0,0;610,0;610,0" keyTimes="0;0.39;0.52;1" dur="8s"/>
+    <animate attributeName="opacity" values="0;0;1;1;0;0" keyTimes="0;0.37;0.39;0.52;0.55;1" dur="8s"/>
   </g>
-  <!-- 被丢的包：飞到缓冲区就慢慢消失 -->
-  <g opacity="0">
+  <!-- 包 4 到达已满的队列，停住后被丢弃 -->
+  <g class="packet" opacity="0" aria-hidden="true">
     <rect x="30" y="150" width="52" height="24" rx="4" fill="#d32f2f"/>
     <text class="tiny" x="56" y="166" text-anchor="middle">包4</text>
-    <animateTransform attributeName="transform" type="translate" values="0,0;0,0;382,0;382,0" keyTimes="0;0.71333;0.86333;1" dur="30s" repeatCount="indefinite"/>
-    <animate attributeName="opacity" values="0;0;1;1;0;0" keyTimes="0;0.69;0.71333;0.86333;0.92;1" dur="30s" repeatCount="indefinite"/>
+    <animateTransform attributeName="transform" type="translate" values="0,0;0,0;446,0;446,0" keyTimes="0;0.65;0.81;1" dur="8s"/>
+    <animate attributeName="opacity" values="0;0;1;1;0;0" keyTimes="0;0.62;0.65;0.86;0.89;1" dur="8s"/>
   </g>
 
   <!-- 对比 TCP -->

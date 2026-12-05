@@ -1,4 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="720" height="360" viewBox="0 0 720 360">
+<svg xmlns="http://www.w3.org/2000/svg" width="720" height="360" viewBox="0 0 720 360" role="img" aria-labelledby="f05-queue-overflow-title f05-queue-overflow-desc">
+  <title id="f05-queue-overflow-title">普通握手的两级监听队列</title>
+  <desc id="f05-queue-overflow-desc">Linux 普通握手先排半连接队列，再排全连接队列；SYN cookies 跳过半连接队列，全连接队列满时要区分来了 SYN 还是最终 ACK。</desc>
   <style>
     text{font-family:"PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;fill:#333}
     .h{font-size:15px;font-weight:600;fill:#111}
@@ -9,13 +11,13 @@
     .wt{font-size:11px;fill:#d32f2f}
   </style>
   <rect width="720" height="360" fill="#ffffff"/>
-  <text class="h" x="20" y="26">图 5 · 一次连接要排两次队：先排半连接队列，再排全连接队列</text>
-  <text class="ft" x="20" y="48">小方块 = 队列里一个排队中的连接；红色条 = 队列满了以后的后果。</text>
+  <text class="h" x="20" y="26">图 5 · Linux 普通握手的两级监听队列</text>
+  <text class="ft" x="20" y="48">SYN cookies 不保留半连接队列项，验证通过后仍要进入全连接队列。</text>
 
   <!-- ① 半连接队列 -->
   <rect x="30" y="64" width="200" height="126" rx="8" fill="#fff3dd" stroke="#f5a623"/>
   <text class="ph" x="130" y="90" text-anchor="middle">① 半连接队列</text>
-  <text class="t" x="130" y="108" text-anchor="middle">SYN 队列 · SYN_RCVD 状态</text>
+  <text class="t" x="130" y="108" text-anchor="middle">SYN 队列 · SYN_RECV 状态</text>
   <g>
     <rect x="48" y="118" width="52" height="22" rx="4" fill="#ffffff" stroke="#f5a623"/>
     <text class="t" x="74" y="133" text-anchor="middle">握手中</text>
@@ -39,8 +41,9 @@
     <rect x="404" y="118" width="52" height="22" rx="4" fill="#ffffff" stroke="#5b8ff9"/>
     <text class="t" x="430" y="133" text-anchor="middle">已建立</text>
   </g>
-  <rect x="282" y="152" width="176" height="26" rx="4" fill="#fdeaea"/>
-  <text class="wt" x="370" y="169" text-anchor="middle">满了 → 新连接被丢</text>
+  <rect x="282" y="148" width="176" height="34" rx="4" fill="#fdeaea"/>
+  <text class="wt" x="370" y="161" text-anchor="middle">满时：可能丢新 SYN</text>
+  <text class="wt" x="370" y="175" text-anchor="middle">最终 ACK：等重试或回 RST</text>
 
   <!-- ③ 应用 -->
   <rect x="510" y="64" width="180" height="126" rx="8" fill="#d7f5e6" stroke="#2ea169"/>
@@ -50,16 +53,17 @@
 
   <!-- 挪动时机 -->
   <path d="M238,100 H262" stroke="#9aa7b4" stroke-width="2" marker-end="url(#arF)"/>
-  <text class="ft" x="250" y="210" text-anchor="middle">第三次握手的 ACK 到达</text>
+  <text class="ft" x="250" y="210" text-anchor="middle">验证最终 ACK，加入全连接队列</text>
   <path d="M478,100 H502" stroke="#9aa7b4" stroke-width="2" marker-end="url(#arF)"/>
   <text class="ft" x="490" y="210" text-anchor="middle">accept() 取走</text>
 
   <!-- 容量与观测 -->
   <rect x="30" y="236" width="660" height="104" rx="8" fill="#fafbfc" stroke="#c0c8d0"/>
-  <text class="s" x="46" y="260">容量：半连接队列由 tcp_max_syn_backlog 限制；全连接队列是 min(listen backlog, somaxconn)。</text>
-  <text class="ft" x="46" y="282">ss -lnt：Recv-Q 是全连接队列当前长度，Send-Q 是上限。</text>
-  <text class="ft" x="46" y="304">TcpExtListenOverflows 增长 = 全连接队列溢出；TcpExtListenDrops 单独增长还可能有别的原因。</text>
-  <text class="ft" x="46" y="324">确认积压后先查应用是否及时 accept()，再查 backlog 与 somaxconn。</text>
+  <text class="ft" x="46" y="256">普通握手处理最终 ACK 时遇到队列满：默认可等重试；tcp_abort_on_overflow=1 可回 RST。</text>
+  <text class="ft" x="46" y="274">全连接队列的配置上限取 listen() 的 backlog 与 somaxconn 的较小值。</text>
+  <text class="ft" x="46" y="292">ss -lnt：Recv-Q 是待 accept() 的连接数，Send-Q 是配置上限。</text>
+  <text class="ft" x="46" y="310">看 TcpExtListenOverflows 的增量；TcpExtListenDrops 单独上涨还有别的可能。</text>
+  <text class="ft" x="46" y="328">确认积压后，先查应用是否及时 accept()，再查队列大小。</text>
 
   <defs>
     <marker id="arF" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto">

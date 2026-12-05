@@ -19,12 +19,12 @@
 
 <script class="next-config" data-name="main" type="application/json">{"hostname":"jiankunking.com","root":"/","images":"/images","scheme":"Mist","darkmode":false,"version":"8.27.0","exturl":false,"sidebar":{"position":"left","width_expanded":320,"width_dual_column":240,"display":"hide","padding":18,"offset":12},"hljswrap":true,"codeblock":{"theme":{"light":"default","dark":"stackoverflow-dark"},"prism":{"light":"prism","dark":"prism-dark"},"copy_button":{"enable":true,"style":"default","show_result":false},"fold":{"enable":false,"height":500},"language":false},"bookmark":{"enable":false,"color":"#222","save":"auto"},"mediumzoom":false,"lazyload":false,"pangu":false,"comments":{"style":"tabs","active":"giscus","storage":true,"lazyload":true,"nav":null,"activeClass":"giscus"},"stickytabs":false,"motion":{"enable":false,"async":false,"duration":200,"transition":{"menu_item":"fadeInDown","post_block":"fadeIn","post_header":"fadeInDown","post_body":"fadeInDown","coll_header":"fadeInLeft","sidebar":"fadeInUp"}},"i18n":{"placeholder":"搜索...","empty":"没有找到任何搜索结果：${query}","hits_time":"找到 ${hits} 个搜索结果（用时 ${time} 毫秒）","hits":"找到 ${hits} 个搜索结果"},"path":"/search.json","localsearch":{"enable":true,"top_n_per_article":1,"unescape":false,"preload":false}}</script><script src="/js/config.js" defer></script>
 
-    <meta name="description" content="以序号账本为主线讲透 TCP 与 UDP 的设计取舍：从三次握手的真正目的、累计确认与三代重传、RTT 超时算法，到两个窗口、拥塞控制与字节流语义，并整理端口耗尽、僵尸连接、Nagle 与延迟 ACK、UDP 静默丢包等生产问题的排查方法。">
+    <meta name="description" content="以序号账本为主线解释 TCP 与 UDP 的取舍：从三次握手、累计确认与重传，到两个窗口与字节流，再看端口耗尽、监听队列溢出、僵尸连接和 UDP 静默丢包怎么排查。">
 <meta property="og:type" content="article">
 <meta property="og:title" content="讲明白 TCP 和 UDP：序号账本、两个窗口与生产避坑">
 <meta property="og:url" content="https://jiankunking.com/tcp-and-udp-explained.html">
 <meta property="og:site_name" content="衣舞晨风（jiankunking）">
-<meta property="og:description" content="以序号账本为主线讲透 TCP 与 UDP 的设计取舍：从三次握手的真正目的、累计确认与三代重传、RTT 超时算法，到两个窗口、拥塞控制与字节流语义，并整理端口耗尽、僵尸连接、Nagle 与延迟 ACK、UDP 静默丢包等生产问题的排查方法。">
+<meta property="og:description" content="以序号账本为主线解释 TCP 与 UDP 的取舍：从三次握手、累计确认与重传，到两个窗口与字节流，再看端口耗尽、监听队列溢出、僵尸连接和 UDP 静默丢包怎么排查。">
 <meta property="og:locale" content="zh_CN">
 
 
@@ -92,7 +92,7 @@
 
 
 
-<script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"BlogPosting","@id":"https://jiankunking.com/tcp-and-udp-explained.html#article","url":"https://jiankunking.com/tcp-and-udp-explained.html","mainEntityOfPage":{"@type":"WebPage","@id":"https://jiankunking.com/tcp-and-udp-explained.html"},"headline":"讲明白 TCP 和 UDP：序号账本、两个窗口与生产避坑","description":"以序号账本为主线讲透 TCP 与 UDP 的设计取舍：从三次握手的真正目的、累计确认与三代重传、RTT 超时算法，到两个窗口、拥塞控制与字节流语义，并整理端口耗尽、僵尸连接、Nagle 与延迟 ACK、UDP 静默丢包等生产问题的排查方法。","abstract":"以序号账本为主线讲透 TCP 与 UDP 的设计取舍：从三次握手的真正目的、累计确认与三代重传、RTT 超时算法，到两个窗口、拥塞控制与字节流语义，并整理端口耗尽、僵尸连接、Nagle 与延迟 ACK、UDP 静默丢包等生产问题的排查方法。","image":["https://jiankunking.com/images/tcp-and-udp-explained/f01-tcp-header.svg"],"datePublished":"2026-12-04T21:38:00.000Z","dateModified":"2026-12-04T21:38:00.000Z","author":{"@id":"https://jiankunking.com/about/#person"},"publisher":{"@type":"Organization","@id":"https://jiankunking.com/#publisher","name":"衣舞晨风（jiankunking）","logo":{"@type":"ImageObject","url":"https://jiankunking.com/images/avatar/avatar.png"}},"articleSection":"Network","keywords":"Network, Protocol, TCP, Troubleshooting, UDP","inLanguage":"zh-CN","isPartOf":{"@id":"https://jiankunking.com/#website"},"breadcrumb":{"@id":"https://jiankunking.com/tcp-and-udp-explained.html#breadcrumb"}},{"@type":"Person","@id":"https://jiankunking.com/about/#person","name":"衣舞晨风","alternateName":["jiankunking","衣舞晨风（jiankunking）"],"url":"https://jiankunking.com/about/","image":"https://jiankunking.com/images/avatar/avatar.png","jobTitle":"后端/架构工程师","description":"13 年后端与架构经验，先后主导 PaaS 平台、多云云原生网关与企业级 AI 网关的架构设计与生产落地，目前聚焦大模型统一接入与流量成本治理。","homeLocation":{"@type":"Place","name":"青岛，中国"},"alumniOf":{"@type":"CollegeOrUniversity","name":"山东财经大学"},"hasOccupation":{"@type":"Occupation","name":"后端与架构工程师","description":"主导 PaaS 平台、多云云原生网关与企业级 AI 网关建设，目前负责大模型统一接入与流量成本治理。"},"sameAs":["https://github.com/jiankunking","https://blog.csdn.net/jiankunking"],"knowsAbout":["AI Gateway","AI Agent Engineering","Elasticsearch","Backend Architecture","Cloud Native","System Reliability"]},{"@type":"BreadcrumbList","@id":"https://jiankunking.com/tcp-and-udp-explained.html#breadcrumb","itemListElement":[{"@type":"ListItem","position":1,"name":"衣舞晨风（jiankunking）","item":"https://jiankunking.com/"},{"@type":"ListItem","position":2,"name":"Network","item":"https://jiankunking.com/categories/network/"},{"@type":"ListItem","position":3,"name":"讲明白 TCP 和 UDP：序号账本、两个窗口与生产避坑","item":"https://jiankunking.com/tcp-and-udp-explained.html"}]}]}</script><link rel="alternate" type="text/plain" href="/llms.txt" title="LLM content index">
+<script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"BlogPosting","@id":"https://jiankunking.com/tcp-and-udp-explained.html#article","url":"https://jiankunking.com/tcp-and-udp-explained.html","mainEntityOfPage":{"@type":"WebPage","@id":"https://jiankunking.com/tcp-and-udp-explained.html"},"headline":"讲明白 TCP 和 UDP：序号账本、两个窗口与生产避坑","description":"以序号账本为主线解释 TCP 与 UDP 的取舍：从三次握手、累计确认与重传，到两个窗口与字节流，再看端口耗尽、监听队列溢出、僵尸连接和 UDP 静默丢包怎么排查。","abstract":"以序号账本为主线解释 TCP 与 UDP 的取舍：从三次握手、累计确认与重传，到两个窗口与字节流，再看端口耗尽、监听队列溢出、僵尸连接和 UDP 静默丢包怎么排查。","image":["https://jiankunking.com/images/tcp-and-udp-explained/f01-tcp-header.svg"],"datePublished":"2026-12-04T21:38:00.000Z","dateModified":"2026-12-04T21:38:00.000Z","author":{"@id":"https://jiankunking.com/about/#person"},"publisher":{"@type":"Organization","@id":"https://jiankunking.com/#publisher","name":"衣舞晨风（jiankunking）","logo":{"@type":"ImageObject","url":"https://jiankunking.com/images/avatar/avatar.png"}},"articleSection":"Network","keywords":"Network, Protocol, TCP, Troubleshooting, UDP","inLanguage":"zh-CN","isPartOf":{"@id":"https://jiankunking.com/#website"},"breadcrumb":{"@id":"https://jiankunking.com/tcp-and-udp-explained.html#breadcrumb"}},{"@type":"Person","@id":"https://jiankunking.com/about/#person","name":"衣舞晨风","alternateName":["jiankunking","衣舞晨风（jiankunking）"],"url":"https://jiankunking.com/about/","image":"https://jiankunking.com/images/avatar/avatar.png","jobTitle":"后端/架构工程师","description":"13 年后端与架构经验，先后主导 PaaS 平台、多云云原生网关与企业级 AI 网关的架构设计与生产落地，目前聚焦大模型统一接入与流量成本治理。","homeLocation":{"@type":"Place","name":"青岛，中国"},"alumniOf":{"@type":"CollegeOrUniversity","name":"山东财经大学"},"hasOccupation":{"@type":"Occupation","name":"后端与架构工程师","description":"主导 PaaS 平台、多云云原生网关与企业级 AI 网关建设，目前负责大模型统一接入与流量成本治理。"},"sameAs":["https://github.com/jiankunking","https://blog.csdn.net/jiankunking"],"knowsAbout":["AI Gateway","AI Agent Engineering","Elasticsearch","Backend Architecture","Cloud Native","System Reliability"]},{"@type":"BreadcrumbList","@id":"https://jiankunking.com/tcp-and-udp-explained.html#breadcrumb","itemListElement":[{"@type":"ListItem","position":1,"name":"衣舞晨风（jiankunking）","item":"https://jiankunking.com/"},{"@type":"ListItem","position":2,"name":"Network","item":"https://jiankunking.com/categories/network/"},{"@type":"ListItem","position":3,"name":"讲明白 TCP 和 UDP：序号账本、两个窗口与生产避坑","item":"https://jiankunking.com/tcp-and-udp-explained.html"}]}]}</script><link rel="alternate" type="text/plain" href="/llms.txt" title="LLM content index">
 <link rel="alternate" type="text/plain" href="/llms-full.txt" title="LLM full content index"><link rel="stylesheet" href="/css/design-tokens.css">
   <noscript>
     <link rel="stylesheet" href="/css/noscript.css">
@@ -185,7 +185,7 @@
       <div class="sidebar-panel-container">
         <!--noindex-->
         <div class="post-toc-wrap sidebar-panel">
-            <div class="post-toc animated"><ol class="nav"><li class="nav-item nav-level-2"><a class="nav-link" href="#%E4%B8%80%E3%80%81%E4%BC%A0%E8%BE%93%E5%B1%82%E5%9C%A8%E8%A7%A3%E5%86%B3%E4%BB%80%E4%B9%88"><span class="nav-number">1.</span> <span class="nav-text">一、传输层在解决什么</span></a></li><li class="nav-item nav-level-2"><a class="nav-link" href="#%E4%BA%8C%E3%80%81TCP%EF%BC%9A%E4%B8%80%E5%88%87%E5%BB%BA%E7%AB%8B%E5%9C%A8-%E5%BA%8F%E5%8F%B7-%E4%B9%8B%E4%B8%8A"><span class="nav-number">2.</span> <span class="nav-text">二、TCP：一切建立在&quot;序号&quot;之上</span></a><ol class="nav-child"><li class="nav-item nav-level-3"><a class="nav-link" href="#2-1-%E8%B4%A6%E6%9C%AC%EF%BC%9A%E5%BA%8F%E5%8F%B7-%E7%B4%AF%E8%AE%A1%E7%A1%AE%E8%AE%A4"><span class="nav-number">2.1.</span> <span class="nav-text">2.1 账本：序号 + 累计确认</span></a></li><li class="nav-item nav-level-3"><a class="nav-link" href="#2-2-%E4%B8%89%E6%AC%A1%E6%8F%A1%E6%89%8B%EF%BC%9A%E7%9C%9F%E6%AD%A3%E5%9C%A8%E8%B0%88%E7%9A%84%E6%98%AF-%E5%BA%8F%E5%8F%B7%E4%BB%8E%E5%93%AA%E5%BC%80%E5%A7%8B"><span class="nav-number">2.2.</span> <span class="nav-text">2.2 三次握手：真正在谈的是&quot;序号从哪开始&quot;</span></a></li><li class="nav-item nav-level-3"><a class="nav-link" href="#2-3-%E4%B8%A2%E5%8C%85%E4%BA%86%E6%80%8E%E4%B9%88%E5%8A%9E%EF%BC%9A%E9%87%8D%E4%BC%A0%E6%9C%BA%E5%88%B6%E7%9A%84%E6%BC%94%E8%BF%9B"><span class="nav-number">2.3.</span> <span class="nav-text">2.3 丢包了怎么办：重传机制的演进</span></a></li><li class="nav-item nav-level-3"><a class="nav-link" href="#2-4-RTO-%E6%80%8E%E4%B9%88%E7%AE%97%EF%BC%9A%E4%B8%89%E4%BB%A3%E7%AE%97%E6%B3%95%E6%8E%A5%E5%8A%9B"><span class="nav-number">2.4.</span> <span class="nav-text">2.4 RTO 怎么算：三代算法接力</span></a></li><li class="nav-item nav-level-3"><a class="nav-link" href="#2-5-%E4%B8%A4%E4%B8%AA%E7%AA%97%E5%8F%A3%EF%BC%9A%E6%B5%81%E9%87%8F%E6%8E%A7%E5%88%B6%E4%B8%8E%E6%8B%A5%E5%A1%9E%E6%8E%A7%E5%88%B6"><span class="nav-number">2.5.</span> <span class="nav-text">2.5 两个窗口：流量控制与拥塞控制</span></a></li><li class="nav-item nav-level-3"><a class="nav-link" href="#2-6-%E5%9B%9B%E6%AC%A1%E6%8C%A5%E6%89%8B%E4%B8%8E-TIME-WAIT"><span class="nav-number">2.6.</span> <span class="nav-text">2.6 四次挥手与 TIME_WAIT</span></a></li><li class="nav-item nav-level-3"><a class="nav-link" href="#2-7-%E5%AD%97%E8%8A%82%E6%B5%81%EF%BC%9A%E6%B2%A1%E6%9C%89-%E6%9D%A1-%E8%BF%99%E4%B8%AA%E6%A6%82%E5%BF%B5"><span class="nav-number">2.7.</span> <span class="nav-text">2.7 字节流：没有&quot;条&quot;这个概念</span></a></li></ol></li><li class="nav-item nav-level-2"><a class="nav-link" href="#%E4%B8%89%E3%80%81UDP"><span class="nav-number">3.</span> <span class="nav-text">三、UDP</span></a></li><li class="nav-item nav-level-2"><a class="nav-link" href="#%E5%9B%9B%E3%80%81%E4%B8%A4%E8%80%85%E7%9A%84%E5%8C%BA%E5%88%AB"><span class="nav-number">4.</span> <span class="nav-text">四、两者的区别</span></a></li><li class="nav-item nav-level-2"><a class="nav-link" href="#%E4%BA%94%E3%80%81%E7%94%9F%E4%BA%A7%E4%B8%8A%E7%9C%9F%E6%AD%A3%E4%BC%9A%E7%82%B8%E7%9A%84%E5%9C%B0%E6%96%B9"><span class="nav-number">5.</span> <span class="nav-text">五、生产上真正会炸的地方</span></a><ol class="nav-child"><li class="nav-item nav-level-3"><a class="nav-link" href="#TCP-%E7%9A%84%E5%9D%91"><span class="nav-number">5.1.</span> <span class="nav-text">TCP 的坑</span></a></li><li class="nav-item nav-level-3"><a class="nav-link" href="#UDP-%E7%9A%84%E5%9D%91%EF%BC%88%E4%B8%AA%E4%B8%AA%E6%AF%94-TCP-%E9%98%B4%E9%99%A9%EF%BC%89"><span class="nav-number">5.2.</span> <span class="nav-text">UDP 的坑（个个比 TCP 阴险）</span></a></li></ol></li><li class="nav-item nav-level-2"><a class="nav-link" href="#%E5%85%AD%E3%80%81%E6%80%8E%E4%B9%88%E9%80%89-%E6%80%8E%E4%B9%88%E7%9B%AF"><span class="nav-number">6.</span> <span class="nav-text">六、怎么选 + 怎么盯</span></a></li><li class="nav-item nav-level-2"><a class="nav-link" href="#%E6%9C%80%E7%BB%88%E7%BB%93%E8%AE%BA"><span class="nav-number">7.</span> <span class="nav-text">最终结论</span></a></li><li class="nav-item nav-level-2"><a class="nav-link" href="#%E5%8F%82%E8%80%83%E8%B5%84%E6%96%99"><span class="nav-number">8.</span> <span class="nav-text">参考资料</span></a></li></ol></div>
+            <div class="post-toc animated"><ol class="nav"><li class="nav-item nav-level-2"><a class="nav-link" href="#%E4%B8%80%E3%80%81%E4%BC%A0%E8%BE%93%E5%B1%82%E5%9C%A8%E8%A7%A3%E5%86%B3%E4%BB%80%E4%B9%88"><span class="nav-number">1.</span> <span class="nav-text">一、传输层在解决什么</span></a></li><li class="nav-item nav-level-2"><a class="nav-link" href="#%E4%BA%8C%E3%80%81TCP%EF%BC%9A%E4%B8%80%E5%88%87%E5%BB%BA%E7%AB%8B%E5%9C%A8-%E5%BA%8F%E5%8F%B7-%E4%B9%8B%E4%B8%8A"><span class="nav-number">2.</span> <span class="nav-text">二、TCP：一切建立在&quot;序号&quot;之上</span></a><ol class="nav-child"><li class="nav-item nav-level-3"><a class="nav-link" href="#2-1-%E8%B4%A6%E6%9C%AC%EF%BC%9A%E5%BA%8F%E5%8F%B7-%E7%B4%AF%E8%AE%A1%E7%A1%AE%E8%AE%A4"><span class="nav-number">2.1.</span> <span class="nav-text">2.1 账本：序号 + 累计确认</span></a></li><li class="nav-item nav-level-3"><a class="nav-link" href="#2-2-%E4%B8%89%E6%AC%A1%E6%8F%A1%E6%89%8B%EF%BC%9A%E7%9C%9F%E6%AD%A3%E5%9C%A8%E8%B0%88%E7%9A%84%E6%98%AF-%E5%BA%8F%E5%8F%B7%E4%BB%8E%E5%93%AA%E5%BC%80%E5%A7%8B"><span class="nav-number">2.2.</span> <span class="nav-text">2.2 三次握手：真正在谈的是&quot;序号从哪开始&quot;</span></a></li><li class="nav-item nav-level-3"><a class="nav-link" href="#2-3-%E4%B8%A2%E5%8C%85%E4%BA%86%E6%80%8E%E4%B9%88%E5%8A%9E%EF%BC%9A%E9%87%8D%E4%BC%A0%E6%9C%BA%E5%88%B6%E7%9A%84%E6%BC%94%E8%BF%9B"><span class="nav-number">2.3.</span> <span class="nav-text">2.3 丢包了怎么办：重传机制的演进</span></a></li><li class="nav-item nav-level-3"><a class="nav-link" href="#2-4-RTO-%E6%80%8E%E4%B9%88%E7%AE%97%EF%BC%9A%E4%B8%89%E4%BB%A3%E7%AE%97%E6%B3%95%E6%8E%A5%E5%8A%9B"><span class="nav-number">2.4.</span> <span class="nav-text">2.4 RTO 怎么算：三代算法接力</span></a></li><li class="nav-item nav-level-3"><a class="nav-link" href="#2-5-%E4%B8%A4%E4%B8%AA%E7%AA%97%E5%8F%A3%EF%BC%9A%E6%B5%81%E9%87%8F%E6%8E%A7%E5%88%B6%E4%B8%8E%E6%8B%A5%E5%A1%9E%E6%8E%A7%E5%88%B6"><span class="nav-number">2.5.</span> <span class="nav-text">2.5 两个窗口：流量控制与拥塞控制</span></a></li><li class="nav-item nav-level-3"><a class="nav-link" href="#2-6-%E5%9B%9B%E6%AC%A1%E6%8C%A5%E6%89%8B%E4%B8%8E-TIME-WAIT"><span class="nav-number">2.6.</span> <span class="nav-text">2.6 四次挥手与 TIME_WAIT</span></a></li><li class="nav-item nav-level-3"><a class="nav-link" href="#2-7-%E5%AD%97%E8%8A%82%E6%B5%81%EF%BC%9A%E6%B2%A1%E6%9C%89-%E6%9D%A1-%E8%BF%99%E4%B8%AA%E6%A6%82%E5%BF%B5"><span class="nav-number">2.7.</span> <span class="nav-text">2.7 字节流：没有&quot;条&quot;这个概念</span></a></li></ol></li><li class="nav-item nav-level-2"><a class="nav-link" href="#%E4%B8%89%E3%80%81UDP"><span class="nav-number">3.</span> <span class="nav-text">三、UDP</span></a></li><li class="nav-item nav-level-2"><a class="nav-link" href="#%E5%9B%9B%E3%80%81%E4%B8%A4%E8%80%85%E7%9A%84%E5%8C%BA%E5%88%AB"><span class="nav-number">4.</span> <span class="nav-text">四、两者的区别</span></a></li><li class="nav-item nav-level-2"><a class="nav-link" href="#%E4%BA%94%E3%80%81%E5%B8%B8%E8%A7%81%E7%94%9F%E4%BA%A7%E6%95%85%E9%9A%9C%E6%80%8E%E4%B9%88%E6%8E%92%E6%9F%A5"><span class="nav-number">5.</span> <span class="nav-text">五、常见生产故障怎么排查</span></a><ol class="nav-child"><li class="nav-item nav-level-3"><a class="nav-link" href="#TCP-%E7%9A%84%E5%9D%91"><span class="nav-number">5.1.</span> <span class="nav-text">TCP 的坑</span></a></li><li class="nav-item nav-level-3"><a class="nav-link" href="#UDP-%E7%9A%84%E5%9D%91"><span class="nav-number">5.2.</span> <span class="nav-text">UDP 的坑</span></a></li></ol></li><li class="nav-item nav-level-2"><a class="nav-link" href="#%E5%85%AD%E3%80%81%E6%80%8E%E4%B9%88%E9%80%89-%E6%80%8E%E4%B9%88%E7%9B%AF"><span class="nav-number">6.</span> <span class="nav-text">六、怎么选 + 怎么盯</span></a></li><li class="nav-item nav-level-2"><a class="nav-link" href="#%E5%B0%8F%E7%BB%93"><span class="nav-number">7.</span> <span class="nav-text">小结</span></a></li><li class="nav-item nav-level-2"><a class="nav-link" href="#%E5%8F%82%E8%80%83%E8%B5%84%E6%96%99"><span class="nav-number">8.</span> <span class="nav-text">参考资料</span></a></li></ol></div>
         </div>
         <!--/noindex-->
 
@@ -275,7 +275,7 @@
 
     <span hidden itemprop="post" itemscope itemtype="http://schema.org/CreativeWork">
       <meta itemprop="name" content="讲明白 TCP 和 UDP：序号账本、两个窗口与生产避坑 | 衣舞晨风（jiankunking）">
-      <meta itemprop="description" content="以序号账本为主线讲透 TCP 与 UDP 的设计取舍：从三次握手的真正目的、累计确认与三代重传、RTT 超时算法，到两个窗口、拥塞控制与字节流语义，并整理端口耗尽、僵尸连接、Nagle 与延迟 ACK、UDP 静默丢包等生产问题的排查方法。">
+      <meta itemprop="description" content="以序号账本为主线解释 TCP 与 UDP 的取舍：从三次握手、累计确认与重传，到两个窗口与字节流，再看端口耗尽、监听队列溢出、僵尸连接和 UDP 静默丢包怎么排查。">
     </span>
       <header class="post-header">
         <h1 class="post-title" itemprop="name headline">
@@ -330,7 +330,7 @@
         <i class="far fa-file-word"></i>
       </span>
       <span class="post-meta-item-text">本文字数：</span>
-      <span>9.7k</span>
+      <span>9.5k</span>
     </span>
     <span class="post-meta-item" title="阅读时长">
       <span class="post-meta-item-icon">
@@ -341,7 +341,7 @@
     </span>
 </div>
 
-            <div class="post-description">以序号账本为主线讲透 TCP 与 UDP 的设计取舍：从三次握手的真正目的、累计确认与三代重传、RTT 超时算法，到两个窗口、拥塞控制与字节流语义，并整理端口耗尽、僵尸连接、Nagle 与延迟 ACK、UDP 静默丢包等生产问题的排查方法。</div>
+            <div class="post-description">以序号账本为主线解释 TCP 与 UDP 的取舍：从三次握手、累计确认与重传，到两个窗口与字节流，再看端口耗尽、监听队列溢出、僵尸连接和 UDP 静默丢包怎么排查。</div>
         </div>
       </header>
 
@@ -350,7 +350,7 @@
     
     <div class="post-body" itemprop="articleBody">
 
-<p>TCP 是一本序号账本加两个窗口，UDP 则把记账责任整个退回应用层。本文按&quot;机制从哪来、为什么这样设计、生产上怎么炸&quot;讲透传输层的两个协议，把每个概念讲到能向别人复述的程度。</p>
+<p>TCP 像一本序号账本：序号和确认号记录哪些数据到了，两个窗口决定还能发多少。UDP 保留数据报的边界，把重传和流控交给上层。这两个取舍在生产上会碰到不同的问题：TCP 要查连接状态和队列，UDP 丢了包常常要从接收端找线索。</p>
 <span id="more"></span>
 <p>文中机制以 Stevens《TCP/IP 详解 卷 1》和 RFC 为准，英文术语保留，方便查原文；前四节讲机制和对比，第五节讲怎么排障，第六节讲怎么选、怎么盯。（姊妹篇：<a href="/http-versions-explained.html">讲明白 HTTP/1.1、HTTP/2 与 HTTP/3：队头阻塞的三次手术</a>，其中介绍了 QUIC 如何在 UDP 上提供多条可靠流。）</p>
 <h2 id="一、传输层在解决什么">一、传输层在解决什么</h2>
@@ -359,29 +359,30 @@
 <p>这个差价必须有人补。传输层给了两个答案：</p>
 <ul>
 <li>TCP 说：我替你把账算清楚，每个字节编号，丢了多少补多少，乱了我给你排好，对方收不过来我会减速。代价是要建连接、维护状态、算超时。</li>
-<li>UDP 说：我只帮你把包递过去，到没到、对不对、顺序乱不乱，代价是可靠性得你自己操心。</li>
+<li>UDP 说：我按数据报交付，不确认是否收到，也不负责重传或排序。应用需要这些能力时，要自己补上，或者使用提供这些能力的上层协议。</li>
 </ul>
-<p>理解了这个分工，后面所有特性都不用背，都是这个取舍的推论。</p>
 <h2 id="二、TCP：一切建立在-序号-之上">二、TCP：一切建立在&quot;序号&quot;之上</h2>
 <h3 id="2-1-账本：序号-累计确认">2.1 账本：序号 + 累计确认</h3>
 <p>TCP 给每个字节编号（Sequence Number），接收方回 ACK=N 的意思是&quot;N 之前的所有字节我都收到了&quot;，这叫累计确认。这一招同时解决两件事：丢包（该确认的没确认）和乱序（按序号重新拼起来）。记住这个账本模型，后面所有机制都是在记账、对账、追账。</p>
 <p><img src="/images/tcp-and-udp-explained/f01-tcp-header.svg" alt="图 1 TCP 头的关键字段：Seq、Ack、Window、Flag 四个字段撑起整本账" loading="eager" fetchpriority="high" decoding="async" width="720" height="478"></p>
-<p>一个常见困惑：为什么发了 1、2、3、4、5，收到 1、2 回 ack 3，然后 4 到了还是回 ack 3？因为不能跳着确认，跳了发送端就以为 3 也收到了（此时 4 其实已经到了，只是 ACK 不能越过 3）。累计确认只知道&quot;连续收到了哪&quot;，不知道&quot;零散收到了哪些&quot;。这个短板催生了后面的 SACK。</p>
+<p>例如每段只带一个字节，序号是 1、2、3、4、5。收到 1、2 后回 <code>ACK=3</code>，如果 4 先于 3 到达，仍回 <code>ACK=3</code>：回 <code>ACK=5</code> 就等于把没收到的 3 也确认了。累计 ACK 只报连续收到的位置；要说明 4 已经到了，可以用后面的 SACK。</p>
 <h3 id="2-2-三次握手：真正在谈的是-序号从哪开始">2.2 三次握手：真正在谈的是&quot;序号从哪开始&quot;</h3>
 <p>TCP 连接的实质是双方各记一本账，握手的目的就是把两本账的起点对齐，顺便谈好规则。</p>
 <figure class="highlight plaintext"><div class="table-scroll" tabindex="0"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br></pre></td><td class="code"><pre><span class="line">client                            server</span><br><span class="line">  ------ SYN(seq=x) ----------------&gt;</span><br><span class="line">  &lt;----- SYN+ACK(seq=y, ack=x+1) ----</span><br><span class="line">  ------ ACK(ack=y+1) ---------------&gt;</span><br></pre></td></tr></table></div></figure>
 <p><img src="/images/tcp-and-udp-explained/01-handshake-states.svg" alt="动图 1 三次握手到四次挥手，两端按各自收发报文的时机切换状态" loading="lazy" decoding="async" width="720" height="470"></p>
 <p>第一步 SYN，客户端报出&quot;我的账本从 x 开始&quot;，SYN 这个动作本身占一个序号（所以是 x+1）。第二步服务端一条消息干两件事：ACK 客户端的 x+1，同时报出自己的起点 y（SYN）。第三步客户端确认 y+1。到此，两个方向的账本起点、以及要带的规则（MSS、窗口缩放、SACK 许可、时间戳，这些都在 SYN 里协商）全部谈妥。</p>
 <p>为什么两次不行？根本理由是防止历史重复连接造成混乱：服务端收到一个 SYN 时，可能分不清它是新请求，还是旧连接迟到的包。第三次 ACK 确认的是服务端<strong>这一次</strong>发出的 SYN 的序号；服务端收到这个确认才进入 <code>ESTABLISHED</code>。客户端收到有效的 SYN-ACK 时就已进入 <code>ESTABLISHED</code>，两端的时机不同。</p>
-<p>ISN 为什么随机（RFC 6528：用连接四元组加时钟做带密钥的哈希）？两个原因：防止上一条连接滞留的包串进新连接，以及防止攻击者猜序号伪造数据。如果 ISN 永远从 0 或 1 开始，这两个问题都会变成现实。</p>
-<p>握手重发要分两侧看。Linux 服务端被动建连时，默认重发 SYN-ACK 5 次（<code>tcp_synack_retries=5</code>）：间隔 1、2、4、8、16 秒，最后再等 32 秒，共 63 秒。客户端主动建连走的是 SYN 重传计时；较新 Linux 按 <code>tcp_syn_retries=6</code> 和 <code>tcp_syn_linear_timeouts=4</code> 的默认组合，最终约 131 秒才超时，应用设置的连接超时可能更早触发。半连接队列溢出时，<code>tcp_syncookies</code> 可以兜底，但不是免费的：cookie 握手要花 CPU，而且没有时间戳时窗口缩放、SACK 这些选项协商不出来，连接虽建成、质量打了折扣；正常负载下仍要查积压原因。具体默认值见 <a target="_blank" rel="noopener" href="https://docs.kernel.org/networking/ip-sysctl.html#tcp-variables">Linux 内核文档</a>。</p>
+<p>初始序号（ISN）为什么不总从 0 开始？<a target="_blank" rel="noopener" href="https://www.rfc-editor.org/rfc/rfc9293.html#section-3.4.1">RFC 9293 §3.4.1</a> 给出的做法是把随时间变化的计数值，加到由四元组和密钥算出的伪随机值上。这样能减少旧连接的报文混进新连接，也使初始序号难以猜测。</p>
+<p>握手重发要分两侧看。Linux 服务端被动建连时，默认重发 SYN-ACK 5 次（<code>tcp_synack_retries=5</code>）：间隔 1、2、4、8、16 秒，最后再等 32 秒，共 63 秒。客户端主动建连走的是 SYN 重传计时；较新 Linux 按 <code>tcp_syn_retries=6</code> 和 <code>tcp_syn_linear_timeouts=4</code> 的默认组合，最终约 131 秒才超时，应用设置的连接超时可能更早触发。具体默认值见 <a target="_blank" rel="noopener" href="https://docs.kernel.org/networking/ip-sysctl.html#tcp-variables">Linux 内核文档</a>。</p>
+<p>半连接队列满时，<code>tcp_syncookies</code> 可以兜底。Linux 用 SYN-ACK 的序号携带校验信息，收到最后一个 ACK 再验证，因此不必为每个请求保留半连接队列项。没协商时间戳时，这条路径无法保留窗口缩放、SACK 许可等选项；验证通过后，连接仍要进入全连接队列。正常流量频繁触发 cookies 时，要查监听队列为什么积压。</p>
 <h3 id="2-3-丢包了怎么办：重传机制的演进">2.3 丢包了怎么办：重传机制的演进</h3>
-<p>这部分最能看出 TCP 的设计是一步步打补丁打出来的。</p>
-<p><img src="/images/tcp-and-udp-explained/f02-retransmit-evolution.svg" alt="图 2 重传机制三代演进：超时重传、快速重传、SACK/D-SACK" loading="lazy" decoding="async" width="720" height="430"></p>
-<p><strong>第一代：超时重传。</strong> 等不到 ACK 就重发。问题一堆：等多久？短了没丢也重发（加重拥塞），长了丢包恢复慢；只重传超时的那个，还是超时后的全部？省带宽就慢，抢速度就浪费。一切押在 RTO 上，而 RTO 是个拍不准的值（后面 2.4 说怎么算）。</p>
-<p><strong>第二代：快速重传（Fast Retransmit）。</strong> 思路转换：不等时间，等证据。连续收到 3 个重复 ACK 就立刻重传，因为重复 ACK 本身就是&quot;后面的包都到了、只缺中间那个&quot;的信号。它解决了超时太慢的问题，但没解决&quot;丢了一个还是一串&quot;：3 个 dup ACK 可能对应丢 1 个包，也可能丢 5 个，盲发一次重传未必够。</p>
-<p><strong>第三代：SACK 和 D-SACK。</strong> SACK（RFC 2018）在 ACK 之外附带&quot;我还收到了哪些零散片段&quot;，发送端精确补缺。D-SACK（RFC 2883）反过来告诉发送端&quot;这段你重传多了&quot;，发送端据此能推断：是包丢了、ACK 丢了、还是网络延迟导致自己 RTO 设小了（推断不是证明，要配合时间线）。</p>
-<p>阴暗面也得记两件。一是 SACK 是攻击面：狂发精心构造的 SACK 选项能诱导发送端反复重传、打散重传队列，消耗它的 CPU 和内存（2019 年的 SACK Panic、SACK Slowness 就是这类 CVE）。二是协议允许接收端反悔（Reneging）：RFC 2018 允许接收端丢弃已被 SACK 报告、但还没被累计确认的数据，典型场景是乱序队列在内存压力下被内核回收。这并非常态，但它才是发送端不能把 SACK 当成不可撤销收据的真正原因——最终以累计 ACK 为准，超时兜底。Linux 发送端专门有 <code>tcp_check_sack_reneging()</code> 处理这种回退，<code>TcpExtTCPSACKReneging</code> 计数的就是这类事件。</p>
+<p>先看三种经典机制：等超时、用重复 ACK 提前补包、用 SACK 缩小补包范围。</p>
+<p><img src="/images/tcp-and-udp-explained/f02-retransmit-evolution.svg" alt="图 2 经典重传与确认机制：超时重传、快速重传、SACK 与 D-SACK" loading="lazy" decoding="async" width="720" height="430"></p>
+<p><strong>超时重传。</strong> 等不到确认，重传计时器到期后先重传最早未确认的段（<a target="_blank" rel="noopener" href="https://www.rfc-editor.org/rfc/rfc6298.html#section-5">RFC 6298 §5.4</a>）。RTO 太短会误重传，太长则恢复慢，下一节讲怎样估算它。</p>
+<p><strong>快速重传（Fast Retransmit）。</strong> 经典算法收到 3 个重复 ACK 就重传累计确认卡住的段，不必等 RTO。重复 ACK 可能说明后面的段先到了；前面的段可能丢了，也可能只是晚到。单看确认号，也不知道后面还有多少缺口。</p>
+<p><strong>SACK 和 D-SACK。</strong> <a target="_blank" rel="noopener" href="https://www.rfc-editor.org/rfc/rfc2018.html">SACK</a> 在累计 ACK 之外报告已收到的不连续字节区间，发送端可以更有针对性地补缺。<a target="_blank" rel="noopener" href="https://www.rfc-editor.org/rfc/rfc2883.html">D-SACK</a> 报告的是&quot;这段我收到了不止一次&quot;；至于是误重传还是报文在网络中被复制，需要对照抓包时间线。</p>
+<p>SACK 报告过、但尚未被累计确认的数据，仍可能被接收端丢弃，例如内存紧张时回收乱序队列。这叫反悔（Reneging）。发送端要把数据保留到累计 ACK 确认，必要时靠超时补发。Linux 的 <a target="_blank" rel="noopener" href="https://docs.kernel.org/networking/snmp_counter.html"><code>TcpExtTCPSACKReneging</code></a> 记录发送端判断为反悔的次数。</p>
+<p>现代 Linux 还使用 <a target="_blank" rel="noopener" href="https://www.rfc-editor.org/rfc/rfc8985.html">RACK/TLP</a>：RACK 结合发送时间和 ACK 反馈判断丢包；TLP 用探测报文处理尾部丢包，尽量在 RTO 到期前启动恢复。抓包看到重传时，不一定能找到 3 个重复 ACK。</p>
 <h3 id="2-4-RTO-怎么算：三代算法接力">2.4 RTO 怎么算：三代算法接力</h3>
 <p>超时值没法拍死，只能动态算。这段历史和 2.3 的重传演进是两条线：那边讲怎么补包，这边讲怎么定超时。</p>
 <ol>
@@ -392,31 +393,32 @@
 <h3 id="2-5-两个窗口：流量控制与拥塞控制">2.5 两个窗口：流量控制与拥塞控制</h3>
 <p>最容易混的一对，一句话切开：</p>
 <ul>
-<li>流量控制（rwnd）管的是&quot;对端收不收得下&quot;，点对点的事；</li>
-<li>拥塞控制（cwnd）管的是&quot;网络撑不撑得住&quot;，全世界的事。</li>
+<li>流量控制（rwnd）管对端收不收得下；</li>
+<li>拥塞控制（cwnd）管网络撑不撑得住。</li>
 </ul>
-<p><strong>接收窗口（rwnd）</strong>：TCP 头里有个 Window 字段，接收端在每个 ACK 里通告&quot;我的缓冲区还剩多少空间&quot;，发送端据此控制发多少。这是接收端在保护自己——应用读得慢，缓冲区堆满，窗口缩到 0，发送端就得停（之后靠 Zero Window Probe 定期探问&quot;窗口开了没&quot;）。</p>
-<p><strong>拥塞窗口（cwnd）</strong>：发送端自己猜的&quot;网络能承受多少&quot;。为什么光有 rwnd 不够？因为 rwnd 只反映两端，对中间的路由器一无所知。1980 年代 ARPANET 的拥塞崩溃证明了：所有连接都往快满的网络里塞包，塞得越多丢得越多，丢得越多越要重发，最后整网瘫掉。所以 TCP 的设计哲学是：这不是一个自私的协议，拥塞发生时每个连接都要自我牺牲。（Van Jacobson 1988《Congestion Avoidance and Control》）</p>
-<p><strong>发送上限 = min(rwnd, cwnd)</strong>。两个窗口合成一个实际的发送窗口，图 3 说的&quot;一个窗口管两件事&quot;就是它。严格说这是&quot;未确认数据量&quot;的上限，已经发出去还没被确认的字节也占额度，还能发多少要扣掉在途的部分。</p>
-<p><img src="/images/tcp-and-udp-explained/f03-sliding-window.svg" alt="图 3 滑动窗口：ACK 推着窗口往右滑，一个窗口管可靠与流控两件事" loading="lazy" decoding="async" width="720" height="360"></p>
-<p>拥塞控制四个算法，记住演进年份：1988 年 TCP-Tahoe 给出慢启动、拥塞避免、快速重传；1990 年 TCP Reno 加上快速恢复。</p>
+<p><strong>接收窗口（rwnd）</strong>：接收端在 TCP 头的 Window 字段通告，从确认号所指的位置起，自己愿意再接收多少字节。如果协商了窗口缩放，握手后的 Window 字段按协商的比例换算。接收窗口受缓冲区和应用读取速度影响，但不等于缓冲区的剩余字节数。窗口为 0 时，发送端暂停正常发送新数据；若还有数据待发，会发零窗口探测（Zero Window Probe），以免错过窗口重新打开的通知。</p>
+<p><strong>拥塞窗口（cwnd）</strong>：发送端根据网络反馈维护的在途数据限额。接收端能收，不代表中间链路还有余量。1980 年代 ARPANET 的拥塞崩溃就暴露了这个问题：连接持续往已经拥塞的链路发包，丢包越多，重传越多，可用吞吐反而下降。（Van Jacobson 1988《Congestion Avoidance and Control》）</p>
+<p><strong>还能发多少新数据？</strong> 在图 3 的经典模型里，先取 <code>min(rwnd, cwnd)</code>，再减去在途但尚未确认的数据量；如果结果小于等于 0，就先不发新数据。新 ACK 推进已确认边界，能不能多发，还要看两个窗口当时给了多少额度。</p>
+<p><img src="/images/tcp-and-udp-explained/f03-sliding-window.svg" alt="图 3 发送端序号空间：两个窗口限制在途数据，已发未确认的部分占用额度" loading="lazy" decoding="async" width="720" height="360"></p>
+<p>这也能解释为什么链路没丢包，单连接却跑不满。假设瓶颈带宽是 1 Gbit/s、RTT 是 20 ms，<a target="_blank" rel="noopener" href="https://www.rfc-editor.org/rfc/rfc6349.html#section-3.3.1">带宽时延积（BDP）</a>就是 <code>1 Gbit/s × 0.02 s = 20 Mbit = 2.5 MB</code>。单条 TCP 流要接近跑满，通常得维持约这么多在途数据；任一窗口长期低于这个量，就可能限制吞吐。</p>
+<p>经典拥塞控制可以从 Tahoe 和 Reno 的演进理解：Tahoe 有慢启动、拥塞避免和快速重传，Reno 加入快速恢复。</p>
 <ul>
 <li>慢启动：只要有数据持续发送、ACK 不断回来，cwnd 大约每个 RTT 翻倍。初始 cwnd 取决于实现，Linux 通常是 10 个 MSS。</li>
 <li>拥塞避免：达到 ssthresh（慢启动阈值）后，经典 Reno 改为每个 RTT 约增加 1 个 MSS。</li>
 <li>丢包恢复：RTO 超时后，经典 Reno 把 cwnd 降到 1 个 MSS，重新慢启动；收到 3 个重复 ACK 时，走快速重传和快速恢复，恢复结束后 cwnd 回落到 ssthresh。</li>
 <li>NewReno、FACK：分别解决&quot;没有 SACK 时连环丢包&quot;和&quot;SACK 场景下窗口估计偏保守&quot;的问题。</li>
 </ul>
-<p>现代常用的两个：CUBIC（Linux 多年默认，按时间的三次函数逼近丢包前的窗口）和 BBR（Google，测瓶颈带宽和 RTT，不拿丢包当信号）。经验：跨公网、跨境、丢包率上千分之一的链路可以试 BBR（内核 ≥ 4.9）；机房内网多数场景用不上它，高带宽长延迟的长肥管道是例外。争议在公平性：BBR 不拿丢包当信号，与 CUBIC 流混跑时往往占得更多，全网切换前必灰度压测。</p>
+<p>Linux 上常见的 CUBIC 按时间的三次函数调整拥塞窗口。<a target="_blank" rel="noopener" href="https://datatracker.ietf.org/doc/draft-ietf-ccwg-bbr/">BBR</a> 根据对瓶颈带宽和往返传播时延的估计来调节发送速率和在途数据量，各版本对丢包反馈的处理也不同。评估切换时，在目标链路上对比吞吐、尾延迟，以及与现有流共享瓶颈链路时的表现。</p>
 <p><img src="/images/tcp-and-udp-explained/02-congestion-control.svg" alt="动图 2 经典 Reno 示意：慢启动近似指数增长，快速恢复结束后线性增长" loading="lazy" decoding="async" width="720" height="400"></p>
 <h3 id="2-6-四次挥手与-TIME-WAIT">2.6 四次挥手与 TIME_WAIT</h3>
-<p>为什么通常是四次？因为 TCP 是全双工的，每个方向的关闭都需要 FIN 和 ACK。服务端可能还有数据没发完，所以先确认客户端的 FIN，等自己的数据发完才发 FIN；如果两步恰好一起做，也可以把 ACK 和 FIN 合在一个报文里。若两端同时发 FIN（simultaneous close），状态机会走 CLOSING 分支，两端最后都落进 TIME_WAIT——机制不变，仍是每个方向各收一次 FIN、各回一次 ACK，只是时序叠在了一起。</p>
-<p><img src="/images/tcp-and-udp-explained/f04-state-machine.svg" alt="图 4 四次挥手状态机：主动关闭方经 FIN_WAIT 到 TIME_WAIT，被动关闭方经 CLOSE_WAIT 到 LAST_ACK" loading="lazy" decoding="async" width="720" height="440"></p>
-<p>如图 4 所示，正常关闭时主动关闭方最后不直接进 CLOSED，要在 TIME_WAIT 停 2×MSL。MSL（Maximum Segment Lifetime）是报文在网络里的最长寿命：RFC 793 取 2 分钟，按这个算 2×MSL 是 4 分钟；Linux 实现直接把常规 TIME_WAIT 时长定为 60 秒（<code>TCP_TIMEWAIT_LEN = 60*HZ</code>），这是内核硬编码常量，没有 sysctl 可调——网上找改 TIME_WAIT 时长的参数，注定徒劳。它有两个职责：</p>
+<p>TCP 是全双工的，每个方向都要用 FIN 结束发送，并由对端确认。以客户端先发 FIN 为例，服务端可以先用 ACK 确认，再把剩余数据发完，最后发自己的 FIN。如果服务端发 FIN 时，确认客户端 FIN 的 ACK 还没发出，两者可以合并，抓包就只看到三个报文。</p>
+<p>两端也可能同时发起关闭。如果本端的 FIN 尚未得到确认就收到了对端的 FIN，会先进入 <code>CLOSING</code>。双方的 FIN 都得到确认后，两端都会进入 <code>TIME_WAIT</code>。具体路径见 <a target="_blank" rel="noopener" href="https://www.rfc-editor.org/rfc/rfc9293.html#section-3.6">RFC 9293 §3.6</a>。</p>
+<p><img src="/images/tcp-and-udp-explained/f04-state-machine.svg" alt="图 4 典型的四报文关闭：主动关闭方进入 TIME_WAIT，被动关闭方在 LAST_ACK 等最后的 ACK" loading="lazy" decoding="async" width="720" height="440"></p>
+<p>如图 4 所示，常规关闭时主动关闭的一端会进入 <code>TIME_WAIT</code>。协议规定等待 2×MSL，MSL 是报文在网络中的最大生存时间；RFC 793 取 2 分钟，按这个历史值算要等 4 分钟。Linux 把常规 <code>TIME_WAIT</code> 时长定为 60 秒（<code>TCP_TIMEWAIT_LEN = 60*HZ</code>），没有 sysctl 直接修改这个时长。<code>tcp_fin_timeout</code> 管的是没有应用引用的 <code>FIN_WAIT_2</code>。这段等待有两个用途：</p>
 <ol>
-<li>确保最后的 ACK 能送达：ACK 丢了，被动关闭方会重发 FIN，我必须活着回应它，否则对端卡在 LAST_ACK。</li>
-<li>让迷路的旧包死干净：这个四元组以后会被复用，必须等本连接所有报文在网络里自然消亡，否则迟到的旧包会混进新连接，它们的序号可能恰好落在新连接的接收窗口内。</li>
+<li><strong>还能再确认一次 FIN。</strong> 最后一个 ACK 丢了，被动关闭方会在 <code>LAST_ACK</code> 重发 FIN，主动关闭方仍能回应。</li>
+<li><strong>给迟到的旧报文留出消亡时间。</strong> 四元组将来可能被复用；等一等，能降低旧报文被新连接误收的风险。</li>
 </ol>
-<p>所以 TIME_WAIT 不是 bug 是保险。它的代价（占用端口 60 秒）在生产里怎么爆、怎么解，放在第五节。</p>
 <h3 id="2-7-字节流：没有-条-这个概念">2.7 字节流：没有&quot;条&quot;这个概念</h3>
 <p>TCP 交给应用的是一串字节，不保证&quot;你写三次我就读三次&quot;。发送方写三条消息，接收方可能一次全读到，也可能读出两条半。粘包不是 TCP 的 bug，是字节流的固有语义，协议层必须自己划边界：定长、分隔符，或者最常用的&quot;4 字节长度头 + payload&quot;，读循环凑够长度才上抛，解码器必须有状态（Netty 的 LengthFieldBasedFrameDecoder 就是干这个的）。</p>
 <p>把&quot;一次 read 的返回&quot;当成&quot;一条完整消息&quot;，是这类代码最常见的事故源：平时没事，偶尔读出半条；长度字段一旦错位，后面整条流全跑偏。</p>
@@ -444,8 +446,8 @@
 <tbody>
 <tr>
 <td>承诺</td>
-<td>可靠、有序、不重不漏</td>
-<td>尽力而为，到没到不管</td>
+<td>可靠、有序的字节流，连接失败可中断交付</td>
+<td>尽力交付数据报，不确认是否送达</td>
 </tr>
 <tr>
 <td>连接</td>
@@ -485,27 +487,36 @@
 </tbody>
 </table></div>
 <p>优劣势是同一件事的两面：TCP 的可靠是拿状态、延迟、复杂度换的；UDP 的轻快是把可靠性、顺序、拥塞公平性退给应用换的。生产上出的问题，基本都是对这份合同的某一条估计不足，以为 TCP 免费（忽略了状态和连接管理的代价），或者以为 UDP 够用（忽略了丢包、拥塞、NAT 的代价）。</p>
-<h2 id="五、生产上真正会炸的地方">五、生产上真正会炸的地方</h2>
+<h2 id="五、常见生产故障怎么排查">五、常见生产故障怎么排查</h2>
 <h3 id="TCP-的坑">TCP 的坑</h3>
-<p><strong>TIME_WAIT 堆积与端口耗尽。</strong> 先把账算在同一侧：假设一个源 IP 不断连接同一个目标 IP 和端口，连接很短、本机主动关闭且不复用（若由对端先 close，TIME_WAIT 落在对端，不占本机临时端口），本地约 2.8 万个临时端口，每个四元组 <code>TIME_WAIT</code> 约 60 秒，稳态容量可粗估为 <code>28000/60</code>，即每秒约 470 个新连接。临时端口耗尽时，<code>connect()</code> 可能报 <code>Cannot assign requested address</code>。代理既有入站也有出站，先确认是哪一侧耗尽。优先用长连接复用来减少建连和关闭；比如 Nginx 启用上游连接复用后，剩余的 <code>TIME_WAIT</code> 落在哪端，仍取决于谁先关闭。<code>tcp_tw_reuse</code> 只对本端主动发起的出站建连生效：它复用的是本端 TIME_WAIT 的本地端口去做新连接，对入站连接的 TIME_WAIT 毫无作用——在服务端开它解决不了入站堆积；它还依赖 <code>tcp_timestamps</code>，各内核版本的默认值和档位也有差异（当前内核细分出仅 loopback 生效的档位），改动前查清目标内核文档。<code>tcp_tw_recycle</code> 已在 Linux 4.12 删除。</p>
-<p><strong>两级队列溢出。</strong> 半连接队列存放尚未握手完成的请求，满时 Linux 可能丢 SYN，也可能启用 SYN cookies。全连接队列存放已建连、等待应用 <code>accept()</code> 的连接。对监听 socket，<code>ss -lnt</code> 的 <code>Recv-Q</code> 是全连接队列当前长度，<code>Send-Q</code> 是上限；再看同一时段 <code>TcpExtListenOverflows</code> 是否增长，<code>TcpExtListenDrops</code> 单独增长还可能有别的原因。确认全连接队列积压后，先看应用是否及时 <code>accept()</code>，再看应用传给 <code>listen()</code> 的 backlog 和 <code>somaxconn</code>。<code>ss -s</code> 适合看 socket 总量；conntrack 要单独比较 <code>nf_conntrack_count</code> 和 <code>nf_conntrack_max</code>：表满或老化过快时，新建连接的包会在 netfilter 层被静默丢掉，表象很像 TCP 偶发不通，实际是连接跟踪的问题；FD 要看对应进程的使用量和上限。</p>
-<p><img src="/images/tcp-and-udp-explained/f05-queue-overflow.svg" alt="图 5 一次连接排两次队：先在半连接队列等握手完成，再到全连接队列等 accept()" loading="lazy" decoding="async" width="720" height="360"></p>
-<p><strong>小包多等了几十毫秒。</strong> 典型形态是请求-响应式的连续小写入：前一个小段还没确认时，Nagle 可能让后一个小段等 ACK；接收端恰好用了延迟 ACK，两边就会互相等。约 40 ms 的台阶是排查线索，但别把它当固定值——Linux 的延迟 ACK 是 40~200 ms 的动态值（随 RTT 和内核参数浮动），台阶未必正好 40 ms，真正的特征是小段被卡住几十毫秒、ACK 一到就放行。抓包看第二段是否等第一段的 ACK 回来才发，再用合并写入或开启 <code>TCP_NODELAY</code> 做对照。Linux 的 <code>TCP_CORK</code> 会暂缓发送不满一段的数据，约 200 ms 后仍会自动发送。</p>
-<p><strong>池子里的僵尸连接。</strong> 连接空闲一段时间后，首次复用偶发 <code>Connection reset</code> 或读到 EOF，先核对路径上的 LB、防火墙和 NAT 是否提前清理了连接。按每一段 TCP 连接分别比较，<strong>连接池的空闲淘汰时间应短于该段路径上最短的空闲超时</strong>。客户端到代理、代理到上游分别算。启用 <code>SO_KEEPALIVE</code> 后，Linux 默认空闲 7200 秒才发首次探测；是否需要缩短，要看设备的实际超时和是否认这类探测流量。</p>
-<p>还有一个更深的坑：发送缓冲区里有已发但未确认的数据时，TCP 走重传计时，即使缩短 keepalive 间隔也不会因此更早报错。Linux 默认 <code>tcp_retries2=15</code> 时，内核文档给出的理论超时下界是 924.6 秒。RFC 1122 建议重试超时不低于 100 秒（以 Linux 默认计时参数折算约对应 <code>tcp_retries2=8</code>）；<a target="_blank" rel="noopener" href="https://tech.youzan.com/you-zan-tcpwang-luo-bian-cheng-zui-jia-shi-jian/">有赞的生产实践</a>把 <code>tcp_retries2</code> 设为 10，取在两者之间。不想干等这么久，可以用 <code>TCP_USER_TIMEOUT</code> socket 选项按应用口径设定未确认数据的放弃时间，让内核提前报错，不必跟 <code>tcp_retries2</code> 的上限对齐。要确认对端应用还能响应，另设请求超时或应用层心跳。</p>
+<p><strong>出站 <code>connect()</code> 报 <code>EADDRNOTAVAIL</code>。</strong> 先确认是不是出站临时端口耗尽。用一个源 IP 反复连接同一个目标 IP 和端口，假设连接很短、本机主动关闭、<code>connect()</code> 自动选源端口、相同四元组不提前复用。如果本地有约 2.8 万个临时端口可用（查 <code>ip_local_port_range</code> 和保留端口），每个四元组 <code>TIME_WAIT</code> 约 60 秒，稳态建连速率可以粗估为 <code>28000/60 ≈ 470 次/秒</code>。换一个目标时，普通 <code>connect()</code> 可以复用部分源端口；如果先用 <code>bind()</code> 分配了源端口，分配规则就不同了。参见 <a target="_blank" rel="noopener" href="https://blog.cloudflare.com/how-to-stop-running-out-of-ephemeral-ports-and-start-to-love-long-lived-connections/">Cloudflare 的端口耗尽案例</a>。</p>
+<p>先用长连接减少重复建连，例如代理复用到上游的连接。<code>tcp_tw_reuse</code> 管的是本端出站建连时能否提前复用同一四元组，是否生效要看旧连接的时间戳记录和内核配置；较新 Linux 的默认档位只允许回环流量复用。<code>tcp_tw_recycle</code> 已在 Linux 4.12 删除；它曾按对端 IP 检查时间戳，可能误丢来自同一 NAT 出口的不同客户端的 SYN。</p>
+<p><strong>服务重启时 <code>bind()</code> 报 <code>EADDRINUSE</code>。</strong> 先确认旧监听是否还在。如果只剩旧连接的 <code>TIME_WAIT</code>，Linux 通常要求新旧两侧在 <code>bind()</code> 前都设置 <code>SO_REUSEADDR</code>，才能重绑地址。它不会让新进程接管仍在运行的旧监听。见 <a target="_blank" rel="noopener" href="https://man7.org/linux/man-pages/man7/socket.7.html#NOTES">socket(7)</a>。</p>
+<p><strong>两级监听队列溢出。</strong> 半连接队列记着尚未握手完成的请求，满时 Linux 可能丢 SYN，也可能走 SYN cookies。全连接队列存放已建连、等待 <code>accept()</code> 的连接。以 Linux 6.12 为例，全连接队列满时，抓包可能看到两种情况：</p>
+<ul>
+<li><strong>连 SYN-ACK 都没见到。</strong> <a target="_blank" rel="noopener" href="https://github.com/torvalds/linux/blob/v6.12/net/ipv4/tcp_input.c#L7205-L7218">服务端可能在收到 SYN 时就因全连接队列满而丢弃它</a>，不能仅凭这一点认定半连接队列满了。</li>
+<li><strong>客户端已回最终 ACK。</strong> 普通握手此时若无法将连接加入全连接队列，<a target="_blank" rel="noopener" href="https://github.com/torvalds/linux/blob/v6.12/net/ipv4/tcp_minisocks.c#L852-L890">默认可保留握手请求，稍后重试</a>；若 <code>tcp_abort_on_overflow=1</code>，这个分支可以直接回 RST。</li>
+</ul>
+<p>对监听 socket，<code>ss -lnt</code> 的 <code>Recv-Q</code> 是当前待 <code>accept()</code> 的连接数，<code>Send-Q</code> 是配置上限；对已建立的连接，两列是字节数，分别表示未读数据和已排队但尚未确认的数据（含未发出的部分）。结合故障时段 <code>TcpExtListenOverflows</code> 的增量看短时溢出；<code>TcpExtListenDrops</code> 单独上涨还有其他可能。确认积压后，先看应用是否及时 <code>accept()</code>，再核对 <code>listen()</code> 的 backlog 和 <code>somaxconn</code>，全连接队列的配置上限取两者较小值。</p>
+<p><img src="/images/tcp-and-udp-explained/f05-queue-overflow.svg" alt="图 5 普通握手的两级监听队列：SYN cookies 跳过半连接队列，全连接队列满时看握手卡在哪一步" loading="lazy" decoding="async" width="720" height="360"></p>
+<p>握手超时也可能出在监听队列之外。使用 conntrack 的节点上，表满可能导致新流量的报文被丢弃，可对照 <code>nf_conntrack_count</code>、<code>nf_conntrack_max</code> 和内核日志；条目过早老化则会丢失已有的连接跟踪状态或 NAT 映射。怀疑应用耗尽文件描述符时，查对应进程的 FD 使用量和上限。</p>
+<p><strong>小包多等了几十毫秒。</strong> 连续小写入时，如果前一个小段还没确认，Nagle 可能让后一个小段等 ACK；接收端恰好延迟 ACK，就会多等一轮。Linux 上约 40 ms 的台阶是条线索，实际等待随连接状态和内核配置变化。抓包看第二段是否等第一段的 ACK 回来才发，再用合并写入或开启 <code>TCP_NODELAY</code> 做对照。Linux 的 <code>TCP_CORK</code> 也会暂缓发送不满一段的数据，最长通常约 200 ms。</p>
+<p><strong>池子里的僵尸连接。</strong> 空闲一段时间后，首次复用偶发超时、连接重置或读到 EOF，先查路径上的 LB、防火墙和 NAT 是否提前清理了连接。<strong>连接池的空闲淘汰时间应短于该段路径上最短的空闲超时</strong>；客户端到代理、代理到上游分开算。对端主机掉电不会主动发 FIN，本端若一直没有收发数据，也没做探测，可能仍显示 <code>ESTABLISHED</code>。启用 <code>SO_KEEPALIVE</code> 后，Linux 默认空闲 7200 秒才发首次探测；是否要缩短，取决于设备的实际超时，以及探测流量能否刷新它的空闲计时。</p>
+<p>已有数据发出但迟迟未确认时，TCP 走重传计时，缩短 keepalive 间隔不会让这条路径更早报错。Linux 默认 <code>tcp_retries2=15</code> 时，内核文档给出的理论超时下界是 924.6 秒；<a target="_blank" rel="noopener" href="https://www.rfc-editor.org/rfc/rfc9293.html#section-3.8.3">RFC 9293 §3.8.3</a> 建议至少 100 秒。Linux 可以用 <a target="_blank" rel="noopener" href="https://man7.org/linux/man-pages/man7/tcp.7.html"><code>TCP_USER_TIMEOUT</code></a> 限制单条连接等待数据确认的时间，也涵盖因零窗口迟迟发不出去的数据。判断对端应用还能不能响应，则要靠请求超时或应用层心跳。</p>
 <p><img src="/images/tcp-and-udp-explained/f06-timeout-chain.svg" alt="图 6 连接池空闲淘汰、中间设备超时和未确认数据的重传计时" loading="lazy" decoding="async" width="720" height="360"></p>
 <p><strong>小包能过、大包反复重传（PMTU 黑洞）。</strong> 路径上有较小 MTU 的链路（如 VPN、隧道），大包过不去，相应的 ICMP 报文也没到发送端。先查隧道 MTU 和 ICMP 报文是否被拦截；Linux TCP 发送端也可评估 <code>tcp_mtu_probing=1</code>，让内核在检测到黑洞后尝试探测。</p>
-<p><strong>RST 的诊断思路。</strong> 先看发生时机：SYN 后立即收到 RST，优先查端口是否在监听、路径上是否有设备主动拒绝；传输中收到 RST，则查应用异常关闭和代理日志。一个高频来源是 <code>SO_LINGER=0</code> 下的 <code>close()</code>：它直接发 RST 收场，不走 FIN 四次挥手，本意是快速释放、避免 TIME_WAIT，代价是对端可能读到 Connection reset，缓冲区里没发出的数据直接作废。TTL 与同一连接的正常报文差异明显时，可以优先检查中间设备；TTL 相同也不能确定是服务端发的。用对应连接两端的抓包或设备日志交叉确认。</p>
+<p><strong>RST 的诊断思路。</strong> 先看时机：SYN 后立即收到 RST，优先查端口是否在监听、路径上是否有设备主动拒绝；建连后或首次复用时报重置，查应用关闭、对端重启和代理日志。对端重启后找不到旧连接，收到旧连接的数据报文时可能回 RST。TTL 与同一连接的正常报文明显不同时，可以优先查中间设备；要确认是谁发的，还是看两端抓包和对应设备的日志。</p>
+<p>进程退出并释放最后一个 socket 引用时，通常走 FIN；Linux 若在 <code>close()</code> 时丢弃了未读数据，也会发 RST。显式启用 <code>SO_LINGER</code> 并设 <code>l_linger=0</code>，同样可以让已建立的连接直接重置。如果协议需要结束发送后继续读对端的数据，用 <code>shutdown(SHUT_WR)</code> 关闭发送方向，接收方向仍可用。见 <a target="_blank" rel="noopener" href="https://github.com/torvalds/linux/blob/v6.12/net/ipv4/tcp.c#L3063-L3102">Linux 的关闭逻辑</a>。</p>
 <p><strong>按分布缩小重传排查范围。</strong> 多个目标同时出现重传，先查共享链路的接口错误和利用率；集中在某台服务器，且 CPU、内存吃紧或 <code>Recv-Q</code> 积压，先查该服务的处理能力；集中在特定路径且 RTT 同时升高，再结合该路径的队列或丢包指标判断是否拥塞。</p>
-<h3 id="UDP-的坑（个个比-TCP-阴险）">UDP 的坑（个个比 TCP 阴险）</h3>
-<p><strong>静默丢包。</strong> TCP 可以通告零窗口，让对端暂停发送新数据；UDP 的 socket 接收缓冲区满了会直接丢弃数据报，不会通知发送端。<strong>本机抓到了、应用没读到</strong>，先看同一时段 <code>UdpRcvbufErrors</code> 和 <code>ss -u -a -m</code> 中目标 socket 的丢弃数是否增长。两个信号互验，别只押单一计数器——个别内核版本对丢包计数的口径有过偏差。<strong>本机没抓到</strong>，先确认抓包接口、过滤条件和抓包自身的丢包，再查网卡与路径。<code>UdpInErrors</code> 是汇总计数，会与 <code>UdpRcvbufErrors</code>、<code>UdpInCsumErrors</code> 重叠，三项不能相加。确认是接收缓冲区丢包后，再优化应用消费速度、按需调整 <code>SO_RCVBUF</code> 或限制发送速率。端到端丢包可以用业务序号统计，记得区分乱序和重复。</p>
+<h3 id="UDP-的坑">UDP 的坑</h3>
+<p><strong>静默丢包。</strong> TCP 可以通告零窗口，让对端暂停发送新数据；UDP 的 socket 接收缓冲区满了会直接丢弃数据报，不会通知发送端。<strong>本机抓到了、应用没读到</strong>，对照同一时段 <code>UdpRcvbufErrors</code> 和 <code>ss -u -a -m</code> 中目标 socket 的丢弃数：前者按网络命名空间统计，后者能缩小到单个 socket，但不限于缓冲区满。<code>UdpInErrors</code> 是汇总计数，会与 <code>UdpRcvbufErrors</code>、<code>UdpInCsumErrors</code> 重叠，三项不能相加。<strong>本机没抓到</strong>，先确认抓包接口、过滤条件和抓包自身的丢包，再查网卡与路径。确认是接收缓冲区丢包后，再优化应用读取速度、按需调整 <code>SO_RCVBUF</code> 或限制发送速率。</p>
 <p><img src="/images/tcp-and-udp-explained/03-udp-silent-drop.svg" alt="动图 3 UDP 包 4 在接收缓冲区被丢弃；用抓包和接收端计数器定位" loading="lazy" decoding="async" width="720" height="370"></p>
 <p><strong>IP 分片等于全有全无。</strong> 如果 IP 把数据报分成多片，少一片就无法重组。有些中间设备也会丢分片。Linux UDP 默认做路径 MTU 发现，超出已知路径 MTU 的发送可能返回 <code>EMSGSIZE</code>。给 UDP 载荷留多少空间，要从路径 MTU 中扣除 IP 和 UDP 首部。QUIC 的 1200 字节是承载相应 Initial 包的 <strong>UDP 数据报载荷下限</strong>（客户端 Initial、服务端会触发 ACK 的 Initial），不是通用的 UDP 载荷上限。<a target="_blank" rel="noopener" href="https://man7.org/linux/man-pages/man7/udp.7.html">udp(7)</a>、<a target="_blank" rel="noopener" href="https://www.rfc-editor.org/rfc/rfc9000.html#section-14">RFC 9000 §14</a></p>
 <p><img src="/images/tcp-and-udp-explained/04-udp-ip-fragmentation.svg" alt="动图 4 UDP IP 分片：任一片丢了，整个报文报废且无从感知" loading="lazy" decoding="async" width="720" height="360"></p>
-<p><strong>校验和的版本差异。</strong> IPv4 的 UDP 校验和可以置 0 表示不校验，IPv6 则强制计算，接收端校验失败直接丢弃（计入 <code>UdpInCsumErrors</code>）。从 IPv4 迁到 IPv6 时，依赖省略校验和的实现会莫名丢包。</p>
+<p><strong>校验和的版本差异。</strong> IPv4 的 UDP 校验和字段可以置 0 表示未计算；普通 IPv6 UDP 报文要求使用校验和，只有满足特定条件的隧道封装例外。校验失败的报文会被丢弃，排查时分别看 <code>UdpInCsumErrors</code> 和 <code>Udp6InCsumErrors</code>。见 <a target="_blank" rel="noopener" href="https://www.rfc-editor.org/rfc/rfc8200.html#section-8.1">RFC 8200 §8.1</a>。</p>
 <p><strong>NAT 映射会老化。</strong> 如果 UDP 通信空闲一段时间后突然不通，先查路径上设备的映射超时。确实需要保活时，按实测选间隔：短于要保留的映射超时，同时别比所需更频繁。<a target="_blank" rel="noopener" href="https://www.rfc-editor.org/rfc/rfc8085.html#section-3.5">RFC 8085 §3.5</a> 建议一般不要比每 15 秒一次更频繁，能更长就更长。上线前用实际部署会经过的网络验证连通性。</p>
 <p><strong>反射放大攻击。</strong> 攻击者伪造源 IP 为受害者向你的开放服务发小请求，服务把大响应打向受害者。三层防御：出口源地址校验（BCP38）、单 IP 限速、响应倍率限制；不需要的 UDP 服务（memcached 11211 之类）直接关。</p>
-<p><strong>没有拥塞控制的野蛮生长。</strong> UDP 不让路，视频推流一开，同机房 TCP 业务延迟跟着涨。令牌桶限速和 QoS（tc/DSCP）不是可选项。另外 UDP 可观测性天然差，tcpdump 本身都会丢包，eBPF（dropwatch）和业务埋点比抓包可靠。</p>
+<p><strong>UDP 自身不做拥塞控制。</strong> 大流量推送如果挤占了共享链路，其他业务的延迟也可能上涨。应用需要按路径状况控制发送速率；在自己管理的网络里，还可以按需做限速和流量分类。排查时，抓包看报文有没有到达观测点，<code>dropwatch</code> 看内核在哪儿丢包，业务序号看端到端缺了哪些数据报。用业务序号统计时，记得区分丢包、乱序和重复。</p>
 <h2 id="六、怎么选-怎么盯">六、怎么选 + 怎么盯</h2>
 <p>先问：<strong>这批数据过期后还值不值得补？</strong></p>
 <ul>
@@ -515,13 +526,12 @@
 <p><img src="/images/tcp-and-udp-explained/f07-selection-tree.svg" alt="图 7 按数据过期后是否值得补来选择 TCP、QUIC 流或数据报" loading="lazy" decoding="async" width="720" height="330"></p>
 <p>监控对应两套：</p>
 <figure class="highlight bash"><div class="table-scroll" tabindex="0"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br><span class="line">8</span><br><span class="line">9</span><br><span class="line">10</span><br><span class="line">11</span><br></pre></td><td class="code"><pre><span class="line"><span class="comment"># TCP</span></span><br><span class="line">ss -lnt                          <span class="comment"># 监听 socket：Recv-Q 当前待 accept 数，Send-Q 为上限</span></span><br><span class="line">nstat -az TcpExtListenOverflows TcpExtListenDrops <span class="comment"># 绝对计数，对比故障时段增量</span></span><br><span class="line">ss -Hant | awk <span class="string">&#x27;&#123;print $1&#125;&#x27;</span> | <span class="built_in">sort</span> | <span class="built_in">uniq</span> -c  <span class="comment"># TCP 状态分布</span></span><br><span class="line">ss -ti                           <span class="comment"># 连接的 cwnd / rtt / rto / retrans</span></span><br><span class="line">ss -s                            <span class="comment"># socket 总量和状态摘要</span></span><br><span class="line">nstat -az | grep -i tcp          <span class="comment"># RetransSegs 等重传计数</span></span><br><span class="line"></span><br><span class="line"><span class="comment"># UDP</span></span><br><span class="line">nstat -az | grep -i udp          <span class="comment"># UdpRcvbufErrors / UdpInErrors / UdpInCsumErrors</span></span><br><span class="line">ss -u -a -m                      <span class="comment"># UDP 缓冲区占用与 drops</span></span><br></pre></td></tr></table></div></figure>
-<h2 id="最终结论">最终结论</h2>
-<p>TCP 的本质是用状态和计算换可靠性：一本序号账本、两套窗口、重传与超时各有三代演进，撑起了互联网的可靠底座。UDP 则把记账工作退回给应用，8 个字节的头换来自由和速度，也换来全部责任。</p>
-<p>排障时先看证据落在哪一层：监听队列的当前长度和溢出计数回答的是两个问题；UDP 的本机接收错误也只解释端到端丢包的一部分。选协议时再问一次：这批数据过期后还值不值得补？</p>
+<h2 id="小结">小结</h2>
+<p>先按交付要求选协议，再按证据排障：监听队列长度告诉你现在有多少连接在排队，溢出计数告诉你故障时段有没有溢出；UDP 的本机接收错误只解释端到端丢包的一部分。把连接状态、抓包和应用日志对上时间，通常比单看一个数字更有用。</p>
 <h2 id="参考资料">参考资料</h2>
 <ul>
 <li>W. Richard Stevens《TCP/IP 详解 卷 1：协议》</li>
-<li><a target="_blank" rel="noopener" href="https://www.rfc-editor.org/rfc/rfc9293">RFC 9293</a>（TCP 规范）、<a target="_blank" rel="noopener" href="https://www.rfc-editor.org/rfc/rfc793">RFC 793</a>（早期规范）、RFC 1122、RFC 2018（<a target="_blank" rel="noopener" href="https://www.rfc-editor.org/rfc/rfc2018">SACK</a>）、RFC 2883（D-SACK）、RFC 5681（拥塞控制）、RFC 6298（<a target="_blank" rel="noopener" href="https://www.rfc-editor.org/rfc/rfc6298">RTO 计算</a>）、RFC 6528（ISN 生成）</li>
+<li><a target="_blank" rel="noopener" href="https://www.rfc-editor.org/rfc/rfc9293">RFC 9293</a>（TCP 规范）、<a target="_blank" rel="noopener" href="https://www.rfc-editor.org/rfc/rfc793">RFC 793</a>（早期规范）、<a target="_blank" rel="noopener" href="https://www.rfc-editor.org/rfc/rfc5681">RFC 5681</a>（经典拥塞控制）、<a target="_blank" rel="noopener" href="https://www.rfc-editor.org/rfc/rfc6298">RFC 6298</a>（RTO 计算）</li>
 <li>Linux 内核文档：<a target="_blank" rel="noopener" href="https://docs.kernel.org/networking/ip-sysctl.html">IP Sysctl</a>、<a target="_blank" rel="noopener" href="https://docs.kernel.org/networking/snmp_counter.html">SNMP 计数器</a></li>
 <li>酷壳《TCP 的那些事儿》<a target="_blank" rel="noopener" href="https://coolshell.org/articles/11564.html">上</a>、<a target="_blank" rel="noopener" href="https://coolshell.org/articles/11609.html">下</a></li>
 <li>姊妹篇：<a href="/http-versions-explained.html">讲明白 HTTP/1.1、HTTP/2 与 HTTP/3：队头阻塞的三次手术</a></li>
@@ -649,7 +659,7 @@
     <span class="post-meta-item-icon">
       <i class="fa fa-chart-line"></i>
     </span>
-    <span title="站点总字数">930k</span>
+    <span title="站点总字数">931k</span>
   </span>
 </div>
 <div class="busuanzi-count">
