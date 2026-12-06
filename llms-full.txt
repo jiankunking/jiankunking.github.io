@@ -576,7 +576,7 @@ ss -u -a -m # UDP 缓冲区占用与 drops
 - URL: https://jiankunking.com/http11-vs-http2-differences-and-ai-gateway-design.html
 - Content type: original
 - Published: 2026-11-28
-- Updated: 2026-12-03
+- Updated: 2026-12-05
 - Summary: 对比 HTTP/1.1 与 HTTP/2 在编码、多路复用、队头阻塞、流控与取消上的本质差异，分析两者在 AI 网关流式请求场景中的优劣，并给出客户端→网关、网关→模型服务两跳链路的选型原则、设计要点与验收指标清单。
 - Categories: AI, Network
 - Tags: AI Gateway, Gateway, HTTP, LLM, Network, Performance, SSE, TCP
@@ -702,7 +702,7 @@ HTTP/2：一条连接上可以同时交织多个流的帧，每个流可独立�
 
 连接数的多少直接决定后面所有优劣——连接多则分散、隔离、但费资源（每条连接都要完整握手、拥塞窗口 cwnd 各自从头爬、头部每个请求重传）；连接少则省资源、但集中、影响面大。假设 600 个在途（已发出、尚未结束）的流式回答、每个持续 30 秒：HTTP/1.1 至少要 600 条连接，想提高并发只能继续加连接。
 
-HTTP/2 则能把 600 个回答收敛到个位数条连接。上限由 MAX_CONCURRENT_STREAMS 决定：它由接收方在连接建立时声明，协议不给默认值，RFC 9113 建议不低于 100，主流实现取 100~250（nginx 128、Apache 100、Go 250；Envoy 2025 年起默认 1024，此前不限）。按 128 算，600 在途 ≈ 5 条连接——这是同池、同目的端时的理论下限，按 worker 或客户端分池时要分别算（见 1.7）。顺带一提，Higress 默认配置里的下游 maxConcurrentStreams 就是 100——这个 100~250 取的就是各组件的实际默认值。
+HTTP/2 则能把 600 个回答收敛到个位数条连接。上限由 MAX_CONCURRENT_STREAMS 决定：它由接收方在连接建立时声明，协议初始无上限，RFC 9113 建议不低于 100，主流实现取 100~250（nginx 128、Apache 100、Go 250；Envoy 2025 年起默认 1024，此前不限）。超限的流按 RFC 9113 属于流级错误：接收方以 RST_STREAM 拒绝，错误码用 REFUSED_STREAM（客户端可换连接重试）或 PROTOCOL_ERROR，本不该殃及整条连接——但个别实现会直接关连接，链路里有老组件时要实测。按 128 算，600 在途 ≈ 5 条连接——这是同池、同目的端时的理论下限，按 worker 或客户端分池时要分别算（见 1.7）。顺带一提，Higress 默认配置里的下游 maxConcurrentStreams 就是 100——这个 100~250 取的就是各组件的实际默认值。
 
 1.3 派生差异二：队头阻塞的位置变了
 
@@ -732,6 +732,8 @@ HTTP/1.1 每个请求都重复传大块头部；HTTP/2 用 HPACK：静态表（�
 图 2：AI 网关请求头的 HPACK 压缩过程
 
 AI 请求都带鉴权头、租户头、追踪头，同批客户端反复请求，所以 HPACK 是 HTTP/2 在 AI 场景的纯收益，连接越密省得越多。
+
+反面是解压炸弹类风险：动态表可被恶意头部撑大，解压后的头部体量远超线上字节数。边界由 SETTINGS_MAX_HEADER_LIST_SIZE 与各组件的头部大小上限兜住（nginx large_client_header_buffers、Higress 默认 maxRequestHeadersKb: 60）——面向公网的入口要把这些上限配成显式值，不要留默认。
 
 1.5 派生差异四：两层流量控制
 
@@ -1040,11 +1042,7 @@ GOAWAY 拒新流、放走在途流；配合排空流程才不断流 |
 
 这一条主体与协议版本无关，取决于中间每一跳的实现：任一跳的缓冲没关，逐 token 输出就会被攒成一批再发——首 token 指标可能正常，但"打字机效果"消失。此外 HTTP/2 还多一个流控窗口的发放节奏变量，窗口补发慢时，token 也会成组出现。体感是否流畅必须端到端实测。
 
-具体到 nginx 系，攒批有两个可查的实现层来源，方向相反。一是该发不发：postpone_output 默认攒满 1460 字节才发输出，但注意它只在没有 flush 标记、也没到结尾时才压着（nginx 写过滤器的判断是 !last && !flush && size < postpone_output）——所以逐 chunk flush 的 SSE 通常不被它攒，真正被它拖的是"响应头 + 早期小响应"的首字节（APISIX V4 改进计划里"响应头提前发 + 输出过滤器快路径"修的正是这个，apache/apisix#14300）；SSE 的 token 攒批更常见于 proxy_buffering 没关、gzip 压缩这类整条链路的缓冲，与 postpone_output 是两回事。二是发得过猛：为吞吐把一批就绪事件合并成一次 writev，可能让 token 成组到达、间隔被拉平（取决于合并窗口）。两个极端都不在协议层，换协议也绕不开，只能逐跳关缓冲、逐跳实测。
-
-2.7 最需要警惕的组合：连接倾斜把少数 worker 打满
-
-源于"一连接多流 + worker 与连接绑定"，这是 AI 网关"CPU 打满"问题的头号嫌疑——nginx 与 Envoy 都是这个模型。绑定的意思是：worker（网关的处理进程/事件循…
+具体到 nginx 系，攒批有两个可查的实现层来源，方向相反。一是该发不发：postpone_output 默认攒满 1460 字节才发输出，但注意它只在没有 flush 标记、也没到结尾时才压着（nginx 写过滤器的判断是 !last && !flush && size < postpone_output）——所以逐 chunk flush 的 SSE 通常不被它攒，真正被它拖的是"响应头 + 早期小响应"的首字节（APISIX V4 改进计划里"响应头提前发 + 输出过滤器快路径"修的正是这个，apache/apisix…
 
 ### APISIX 多进程架构：优势、缺点与适用边界
 
