@@ -330,7 +330,7 @@
         <i class="far fa-file-word"></i>
       </span>
       <span class="post-meta-item-text">本文字数：</span>
-      <span>9.5k</span>
+      <span>10k</span>
     </span>
     <span class="post-meta-item" title="阅读时长">
       <span class="post-meta-item-icon">
@@ -408,7 +408,7 @@
 <li>丢包恢复：RTO 超时后，经典 Reno 把 cwnd 降到 1 个 MSS，重新慢启动；收到 3 个重复 ACK 时，走快速重传和快速恢复，恢复结束后 cwnd 回落到 ssthresh。</li>
 <li>NewReno、FACK：分别解决&quot;没有 SACK 时连环丢包&quot;和&quot;SACK 场景下窗口估计偏保守&quot;的问题。</li>
 </ul>
-<p>Linux 上常见的 CUBIC 按时间的三次函数调整拥塞窗口。<a target="_blank" rel="noopener" href="https://datatracker.ietf.org/doc/draft-ietf-ccwg-bbr/">BBR</a> 根据对瓶颈带宽和往返传播时延的估计来调节发送速率和在途数据量，各版本对丢包反馈的处理也不同。评估切换时，在目标链路上对比吞吐、尾延迟，以及与现有流共享瓶颈链路时的表现。</p>
+<p>Linux 上常见的 CUBIC 按时间的三次函数调整拥塞窗口：丢包降窗后先快速回升，接近上次丢包时的窗口水平会放平一阵，越过后再继续向上探，比 Reno 每个 RTT 约加 1 个 MSS 的线性爬升更适合高带宽长 RTT 链路。<a target="_blank" rel="noopener" href="https://datatracker.ietf.org/doc/draft-ietf-ccwg-bbr/">BBR</a> 根据对瓶颈带宽和往返传播时延的估计来调节发送速率和在途数据量，各版本对丢包反馈的处理也不同。评估切换时，在目标链路上对比吞吐、尾延迟，以及与现有流共享瓶颈链路时的表现。</p>
 <p><img src="/images/tcp-and-udp-explained/02-congestion-control.svg" alt="动图 2 经典 Reno 示意：慢启动近似指数增长，快速恢复结束后线性增长" loading="lazy" decoding="async" width="720" height="400"></p>
 <h3 id="2-6-四次挥手与-TIME-WAIT">2.6 四次挥手与 TIME_WAIT</h3>
 <p>TCP 是全双工的，每个方向都要用 FIN 结束发送，并由对端确认。以客户端先发 FIN 为例，服务端可以先用 ACK 确认，再把剩余数据发完，最后发自己的 FIN。如果服务端发 FIN 时，确认客户端 FIN 的 ACK 还没发出，两者可以合并，抓包就只看到三个报文。</p>
@@ -419,6 +419,7 @@
 <li><strong>还能再确认一次 FIN。</strong> 最后一个 ACK 丢了，被动关闭方会在 <code>LAST_ACK</code> 重发 FIN，主动关闭方仍能回应。</li>
 <li><strong>给迟到的旧报文留出消亡时间。</strong> 四元组将来可能被复用；等一等，能降低旧报文被新连接误收的风险。</li>
 </ol>
+<p>从生产排障的角度看，第 1 个更常发挥作用：最后那个 ACK 一丢，被动关闭方会重发 FIN，没有 TIME_WAIT 就没人应答它。第 2 个是低成本的保险，现代网络里旧报文混进新连接的概率不高，但等一等的代价也很小。</p>
 <h3 id="2-7-字节流：没有-条-这个概念">2.7 字节流：没有&quot;条&quot;这个概念</h3>
 <p>TCP 交给应用的是一串字节，不保证&quot;你写三次我就读三次&quot;。发送方写三条消息，接收方可能一次全读到，也可能读出两条半。粘包不是 TCP 的 bug，是字节流的固有语义，协议层必须自己划边界：定长、分隔符，或者最常用的&quot;4 字节长度头 + payload&quot;，读循环凑够长度才上抛，解码器必须有状态（Netty 的 LengthFieldBasedFrameDecoder 就是干这个的）。</p>
 <p>把&quot;一次 read 的返回&quot;当成&quot;一条完整消息&quot;，是这类代码最常见的事故源：平时没事，偶尔读出半条；长度字段一旦错位，后面整条流全跑偏。</p>
@@ -431,6 +432,7 @@
 <li>支持广播和组播：TCP 的一对一模型根本做不到；</li>
 <li>IP 层之上的东西一概不管：应用想怎么控制重传、优先级、冗余，空间全留给你。</li>
 </ul>
+<p>只和一个对端通信时，可以对 UDP socket 调 <code>connect()</code>：地址固定后 <code>send()</code>/<code>recv()</code> 不必每次带地址，内核只交付该对端发来的数据报，其他来源的报文会被直接丢弃，ICMP 错误（如端口不可达）也会在后续收发中反馈出来。</p>
 <p>什么活适合它？<strong>丢得起、等不起的活。</strong> DNS，丢了上层再问一次；音视频，丢一帧眼睛看不出来，停下来等重传卡一下反而更糟；游戏状态，每 50ms 发一张全新状态表，旧的丢了新的会覆盖。</p>
 <p>反过来，如果 UDP 上的一部分数据仍须可靠交付，就要由上层提供确认和恢复机制。比如 QUIC 在 UDP 上提供可靠、有序的字节流，一条连接可以有多条独立流；HTTP/3 就用这些流来承载 HTTP 请求和响应。</p>
 <h2 id="四、两者的区别">四、两者的区别</h2>
@@ -489,8 +491,8 @@
 <p>优劣势是同一件事的两面：TCP 的可靠是拿状态、延迟、复杂度换的；UDP 的轻快是把可靠性、顺序、拥塞公平性退给应用换的。生产上出的问题，基本都是对这份合同的某一条估计不足，以为 TCP 免费（忽略了状态和连接管理的代价），或者以为 UDP 够用（忽略了丢包、拥塞、NAT 的代价）。</p>
 <h2 id="五、常见生产故障怎么排查">五、常见生产故障怎么排查</h2>
 <h3 id="TCP-的坑">TCP 的坑</h3>
-<p><strong>出站 <code>connect()</code> 报 <code>EADDRNOTAVAIL</code>。</strong> 先确认是不是出站临时端口耗尽。用一个源 IP 反复连接同一个目标 IP 和端口，假设连接很短、本机主动关闭、<code>connect()</code> 自动选源端口、相同四元组不提前复用。如果本地有约 2.8 万个临时端口可用（查 <code>ip_local_port_range</code> 和保留端口），每个四元组 <code>TIME_WAIT</code> 约 60 秒，稳态建连速率可以粗估为 <code>28000/60 ≈ 470 次/秒</code>。换一个目标时，普通 <code>connect()</code> 可以复用部分源端口；如果先用 <code>bind()</code> 分配了源端口，分配规则就不同了。参见 <a target="_blank" rel="noopener" href="https://blog.cloudflare.com/how-to-stop-running-out-of-ephemeral-ports-and-start-to-love-long-lived-connections/">Cloudflare 的端口耗尽案例</a>。</p>
-<p>先用长连接减少重复建连，例如代理复用到上游的连接。<code>tcp_tw_reuse</code> 管的是本端出站建连时能否提前复用同一四元组，是否生效要看旧连接的时间戳记录和内核配置；较新 Linux 的默认档位只允许回环流量复用。<code>tcp_tw_recycle</code> 已在 Linux 4.12 删除；它曾按对端 IP 检查时间戳，可能误丢来自同一 NAT 出口的不同客户端的 SYN。</p>
+<p><strong>出站 <code>connect()</code> 报 <code>EADDRNOTAVAIL</code>。</strong> 先确认是不是出站临时端口耗尽。用一个源 IP 反复连接同一个目标 IP 和端口，假设连接很短、本机主动关闭、<code>connect()</code> 自动选源端口、相同四元组不提前复用。如果本地有约 2.8 万个临时端口可用（查 <code>ip_local_port_range</code> 和保留端口），每个四元组 <code>TIME_WAIT</code> 约 60 秒，稳态建连速率可以粗估为 <code>28000/60 ≈ 470 次/秒</code>。这个数字只是“单源 IP 连单个目标 IP:端口”的局部上限，不是机器全局短连接速率的上限：换一个目标时，普通 <code>connect()</code> 可以复用部分源端口；如果先用 <code>bind()</code> 分配了源端口，分配规则就不同了。另一道限制是 <code>tcp_max_tw_buckets</code>：TIME_WAIT socket 总数达到上限后，内核不再保留新进入的 TIME_WAIT，该 socket 会被直接销毁并打印告警。这时端口反而被提前释放，但连接也失去了 TIME_WAIT 的保护，排查此类问题时这项也要一起看。参见 <a target="_blank" rel="noopener" href="https://blog.cloudflare.com/how-to-stop-running-out-of-ephemeral-ports-and-start-to-love-long-lived-connections/">Cloudflare 的端口耗尽案例</a>。</p>
+<p>先用长连接减少重复建连，例如代理复用到上游的连接。<code>tcp_tw_reuse</code> 管的是本端出站建连时能否提前复用同一四元组，是否生效要看旧连接的时间戳记录和内核配置；较新 Linux 的默认档位只允许回环流量复用。它只作用于 <code>connect()</code> 选源端口的路径：不会减少 TIME_WAIT socket 的数量，对 <code>accept()</code> 侧积压的 TIME_WAIT 也帮不上忙；复用还有延迟门槛（<code>tcp_tw_reuse_delay</code> 默认 1000 ms），旧连接进入 TIME_WAIT 约 1 秒后才谈得上复用。内核文档也提醒这个开关不要随手改。<code>tcp_tw_recycle</code> 已在 Linux 4.12 删除；它曾按对端 IP 检查时间戳，可能误丢来自同一 NAT 出口的不同客户端的 SYN。</p>
 <p><strong>服务重启时 <code>bind()</code> 报 <code>EADDRINUSE</code>。</strong> 先确认旧监听是否还在。如果只剩旧连接的 <code>TIME_WAIT</code>，Linux 通常要求新旧两侧在 <code>bind()</code> 前都设置 <code>SO_REUSEADDR</code>，才能重绑地址。它不会让新进程接管仍在运行的旧监听。见 <a target="_blank" rel="noopener" href="https://man7.org/linux/man-pages/man7/socket.7.html#NOTES">socket(7)</a>。</p>
 <p><strong>两级监听队列溢出。</strong> 半连接队列记着尚未握手完成的请求，满时 Linux 可能丢 SYN，也可能走 SYN cookies。全连接队列存放已建连、等待 <code>accept()</code> 的连接。以 Linux 6.12 为例，全连接队列满时，抓包可能看到两种情况：</p>
 <ul>
@@ -501,10 +503,10 @@
 <p><img src="/images/tcp-and-udp-explained/f05-queue-overflow.svg" alt="图 5 普通握手的两级监听队列：SYN cookies 跳过半连接队列，全连接队列满时看握手卡在哪一步" loading="lazy" decoding="async" width="720" height="360"></p>
 <p>握手超时也可能出在监听队列之外。使用 conntrack 的节点上，表满可能导致新流量的报文被丢弃，可对照 <code>nf_conntrack_count</code>、<code>nf_conntrack_max</code> 和内核日志；条目过早老化则会丢失已有的连接跟踪状态或 NAT 映射。怀疑应用耗尽文件描述符时，查对应进程的 FD 使用量和上限。</p>
 <p><strong>小包多等了几十毫秒。</strong> 连续小写入时，如果前一个小段还没确认，Nagle 可能让后一个小段等 ACK；接收端恰好延迟 ACK，就会多等一轮。Linux 上约 40 ms 的台阶是条线索，实际等待随连接状态和内核配置变化。抓包看第二段是否等第一段的 ACK 回来才发，再用合并写入或开启 <code>TCP_NODELAY</code> 做对照。Linux 的 <code>TCP_CORK</code> 也会暂缓发送不满一段的数据，最长通常约 200 ms。</p>
-<p><strong>池子里的僵尸连接。</strong> 空闲一段时间后，首次复用偶发超时、连接重置或读到 EOF，先查路径上的 LB、防火墙和 NAT 是否提前清理了连接。<strong>连接池的空闲淘汰时间应短于该段路径上最短的空闲超时</strong>；客户端到代理、代理到上游分开算。对端主机掉电不会主动发 FIN，本端若一直没有收发数据，也没做探测，可能仍显示 <code>ESTABLISHED</code>。启用 <code>SO_KEEPALIVE</code> 后，Linux 默认空闲 7200 秒才发首次探测；是否要缩短，取决于设备的实际超时，以及探测流量能否刷新它的空闲计时。</p>
+<p><strong>池子里的僵尸连接。</strong> 空闲一段时间后，首次复用偶发超时、连接重置或读到 EOF，先查路径上的 LB、防火墙和 NAT 是否提前清理了连接。<strong>连接池的空闲淘汰时间应短于该段路径上最短的空闲超时</strong>；客户端到代理、代理到上游分开算。对端主机掉电不会主动发 FIN，本端若一直没有收发数据，也没做探测，可能仍显示 <code>ESTABLISHED</code>。启用 <code>SO_KEEPALIVE</code> 后，Linux 默认空闲 7200 秒才发首次探测；是否要缩短，取决于设备的实际超时，以及探测流量能否刷新它的空闲计时。还要记住 keepalive 是内核探测，不是业务心跳：部分 NAT、LB 对探测报文的处理与普通数据报文不同，能不能保住映射必须在真实路径上实测。</p>
 <p>已有数据发出但迟迟未确认时，TCP 走重传计时，缩短 keepalive 间隔不会让这条路径更早报错。Linux 默认 <code>tcp_retries2=15</code> 时，内核文档给出的理论超时下界是 924.6 秒；<a target="_blank" rel="noopener" href="https://www.rfc-editor.org/rfc/rfc9293.html#section-3.8.3">RFC 9293 §3.8.3</a> 建议至少 100 秒。Linux 可以用 <a target="_blank" rel="noopener" href="https://man7.org/linux/man-pages/man7/tcp.7.html"><code>TCP_USER_TIMEOUT</code></a> 限制单条连接等待数据确认的时间，也涵盖因零窗口迟迟发不出去的数据。判断对端应用还能不能响应，则要靠请求超时或应用层心跳。</p>
 <p><img src="/images/tcp-and-udp-explained/f06-timeout-chain.svg" alt="图 6 连接池空闲淘汰、中间设备超时和未确认数据的重传计时" loading="lazy" decoding="async" width="720" height="360"></p>
-<p><strong>小包能过、大包反复重传（PMTU 黑洞）。</strong> 路径上有较小 MTU 的链路（如 VPN、隧道），大包过不去，相应的 ICMP 报文也没到发送端。先查隧道 MTU 和 ICMP 报文是否被拦截；Linux TCP 发送端也可评估 <code>tcp_mtu_probing=1</code>，让内核在检测到黑洞后尝试探测。</p>
+<p><strong>小包能过、大包反复重传（PMTU 黑洞）。</strong> 路径上有较小 MTU 的链路（如 VPN、隧道），大包过不去，相应的 ICMP 报文也没到发送端。先查隧道 MTU 和 ICMP 报文是否被拦截；Linux TCP 发送端也可评估 <code>tcp_mtu_probing</code>：取值 1 表示检测到黑洞后才启用探测，取值 2 则始终启用、并从 <code>tcp_base_mss</code> 起步重新搜寻 MSS。探测期间段偏小、吞吐会受影响，先在受影响的连接上验证效果，不建议全量盲开。</p>
 <p><strong>RST 的诊断思路。</strong> 先看时机：SYN 后立即收到 RST，优先查端口是否在监听、路径上是否有设备主动拒绝；建连后或首次复用时报重置，查应用关闭、对端重启和代理日志。对端重启后找不到旧连接，收到旧连接的数据报文时可能回 RST。TTL 与同一连接的正常报文明显不同时，可以优先查中间设备；要确认是谁发的，还是看两端抓包和对应设备的日志。</p>
 <p>进程退出并释放最后一个 socket 引用时，通常走 FIN；Linux 若在 <code>close()</code> 时丢弃了未读数据，也会发 RST。显式启用 <code>SO_LINGER</code> 并设 <code>l_linger=0</code>，同样可以让已建立的连接直接重置。如果协议需要结束发送后继续读对端的数据，用 <code>shutdown(SHUT_WR)</code> 关闭发送方向，接收方向仍可用。见 <a target="_blank" rel="noopener" href="https://github.com/torvalds/linux/blob/v6.12/net/ipv4/tcp.c#L3063-L3102">Linux 的关闭逻辑</a>。</p>
 <p><strong>按分布缩小重传排查范围。</strong> 多个目标同时出现重传，先查共享链路的接口错误和利用率；集中在某台服务器，且 CPU、内存吃紧或 <code>Recv-Q</code> 积压，先查该服务的处理能力；集中在特定路径且 RTT 同时升高，再结合该路径的队列或丢包指标判断是否拥塞。</p>
@@ -659,7 +661,7 @@
     <span class="post-meta-item-icon">
       <i class="fa fa-chart-line"></i>
     </span>
-    <span title="站点总字数">931k</span>
+    <span title="站点总字数">933k</span>
   </span>
 </div>
 <div class="busuanzi-count">
