@@ -216,7 +216,7 @@
       </span>
   </div>
   <div class="cc-license animated" itemprop="license">
-    <a href="https://creativecommons.org/licenses/by-nc-nd/4.0/deed.zh" class="cc-opacity" rel="noopener" target="_blank"><img src="https://cdnjs.cloudflare.com/ajax/libs/creativecommons-vocabulary/2020.11.3/assets/license_badges/small/by_nc_nd.svg" alt="Creative Commons" loading="lazy" decoding="async"></a>
+    <a href="https://creativecommons.org/licenses/by-nc-nd/4.0/deed.zh" class="cc-opacity" rel="noopener" target="_blank"><img src="/lib/@creativecommons/vocabulary/assets/license_badges/small/by_nc_nd.svg" alt="Creative Commons" loading="lazy" decoding="async" width="80" height="15"></a>
   </div>
 
         </div>
@@ -339,7 +339,7 @@ This post is both an analysis and my own study notes from the book &quot;OpenRes
 <span id="more"></span>
 <h2 id="A-first-look">A first look</h2>
 <p>Start with the architecture diagram from the official site:</p>
-<p><img src="https://jiankunking.com/images/apache-apisix-architecture/flow-software-architecture-optimized.webp" alt="APISIX software architecture and request-processing components" loading="eager" fetchpriority="high" decoding="async" srcset="/images/apache-apisix-architecture/flow-software-architecture-optimized-480w.webp 480w, /images/apache-apisix-architecture/flow-software-architecture-optimized-800w.webp 800w, /images/apache-apisix-architecture/flow-software-architecture-optimized-1200w.webp 1200w, /images/apache-apisix-architecture/flow-software-architecture-optimized.webp 1920w" sizes="(max-width: 767px) 100vw, (max-width: 1199px) 700px, (max-width: 1599px) 800px, 900px"></p>
+<p><img src="https://jiankunking.com/images/apache-apisix-architecture/flow-software-architecture-optimized.webp" alt="APISIX software architecture and request-processing components" loading="eager" fetchpriority="high" decoding="async" width="2328" height="996" srcset="/images/apache-apisix-architecture/flow-software-architecture-optimized-480w.webp 480w, /images/apache-apisix-architecture/flow-software-architecture-optimized-800w.webp 800w, /images/apache-apisix-architecture/flow-software-architecture-optimized-1200w.webp 1200w, /images/apache-apisix-architecture/flow-software-architecture-optimized.webp 1920w" sizes="(max-width: 767px) 100vw, (max-width: 1199px) 700px, (max-width: 1599px) 800px, 900px"></p>
 <p>As the diagram shows, APISIX is built on OpenResty and Nginx.</p>
 <p>One thing to note here: <font color=DeepPink><strong>OpenResty is not a fork of Nginx, nor is it Nginx repackaged with some common libraries bolted on — it simply uses Nginx as an underlying networking library.</strong></font></p>
 <p>So how exactly does it use Nginx as a networking library?</p>
@@ -351,17 +351,17 @@ This post is both an analysis and my own study notes from the book &quot;OpenRes
 <p>In this example, the gateway listens on port 9080 and, via <code>location /</code>, intercepts every request to that port, processing each one through the <code>access</code>, <code>rewrite</code>, <code>header filter</code>, <code>body filter</code>, and <code>log</code> phases in order — calling the corresponding plugin function in each phase. The <code>rewrite</code> phase is handled together inside the <code>apisix.http_access_phase</code> function.</p>
 <p>Here is a complete Nginx configuration file: <a href="https://jiankunking.com/attachments/APISIX/apisix_nginx.conf" target="_blank" rel="noopener noreferrer">APISIX Nginx.conf</a></p>
 <p>For reference, the OpenResty phases:</p>
-<p><img src="https://jiankunking.com/images/apache-apisix-architecture/openresty_phases.png" alt="OpenResty request-processing phases" loading="lazy" decoding="async"></p>
+<p><img src="https://jiankunking.com/images/apache-apisix-architecture/openresty_phases.png" alt="OpenResty request-processing phases" loading="lazy" decoding="async" width="1005" height="910"></p>
 <blockquote>
 <p>To achieve sufficiently high performance, Apache APISIX implements a radix-tree-based route matching algorithm in C, and on top of it uses LuaJIT's FFI to expose a Lua interface. The flexibility of Lua also lets the APISIX routing module easily support matching sub-routes under the same prefix with expressions and similar methods. The result replaces NGINX's native routing while delivering dynamic configuration that is both high-performance and highly flexible. For the detailed implementation, see <a target="_blank" rel="noopener" href="https://github.com/api7/lua-resty-radixtree">lua-resty-radixtree</a> and <a target="_blank" rel="noopener" href="https://github.com/apache/apisix/blob/master/apisix/http/route.lua">route.lua</a>.</p>
 </blockquote>
 <p>But how does the Lua layer keep performance high?</p>
 <h3 id="Coroutines-events">Coroutines + events</h3>
 <p>At the OpenResty layer, Lua coroutines work together with Nginx's event mechanism. When Lua code performs an I/O operation — querying a MySQL database, say — it first calls yield to suspend itself and registers a callback with Nginx. Once the I/O completes (or times out, or errors out), Nginx calls resume to wake the Lua coroutine back up. That is how Lua coroutines and Nginx's event-driven model cooperate, avoiding callbacks written by hand in Lua code.</p>
-<p><img src="https://jiankunking.com/images/apache-apisix-architecture/openresty_lua_%E5%8D%8F%E7%A8%8B_nginx%E4%BA%8B%E4%BB%B6%E6%9C%BA%E5%88%B6-en-optimized.webp" alt="Lua coroutine yield and resume driven by NGINX events" loading="lazy" decoding="async" srcset="/images/apache-apisix-architecture/openresty_lua_协程_nginx事件机制-en-optimized-480w.webp 480w, /images/apache-apisix-architecture/openresty_lua_协程_nginx事件机制-en-optimized-800w.webp 800w, /images/apache-apisix-architecture/openresty_lua_协程_nginx事件机制-en-optimized-1200w.webp 1200w, /images/apache-apisix-architecture/openresty_lua_协程_nginx事件机制-en-optimized.webp 1728w" sizes="(max-width: 767px) 100vw, (max-width: 1199px) 700px, (max-width: 1599px) 800px, 900px"></p>
+<p><img src="https://jiankunking.com/images/apache-apisix-architecture/openresty_lua_%E5%8D%8F%E7%A8%8B_nginx%E4%BA%8B%E4%BB%B6%E6%9C%BA%E5%88%B6-en-optimized.webp" alt="Lua coroutine yield and resume driven by NGINX events" loading="lazy" decoding="async" width="1728" height="764" srcset="/images/apache-apisix-architecture/openresty_lua_协程_nginx事件机制-en-optimized-480w.webp 480w, /images/apache-apisix-architecture/openresty_lua_协程_nginx事件机制-en-optimized-800w.webp 800w, /images/apache-apisix-architecture/openresty_lua_协程_nginx事件机制-en-optimized-1200w.webp 1200w, /images/apache-apisix-architecture/openresty_lua_协程_nginx事件机制-en-optimized.webp 1728w" sizes="(max-width: 767px) 100vw, (max-width: 1199px) 700px, (max-width: 1599px) 800px, 900px"></p>
 <h3 id="LuaJIT">LuaJIT</h3>
 <p>First, where LuaJIT sits in the overall OpenResty architecture:</p>
-<p><img src="https://jiankunking.com/images/apache-apisix-architecture/openresty_luajit.png" alt="OpenResty and LuaJIT architecture" loading="lazy" decoding="async"></p>
+<p><img src="https://jiankunking.com/images/apache-apisix-architecture/openresty_luajit.png" alt="OpenResty and LuaJIT architecture" loading="lazy" decoding="async" width="1180" height="874"></p>
 <p>OpenResty's worker processes are all forked from the master process, and the LuaJIT VM in the master is forked along with it. Every coroutine within a worker shares that one LuaJIT VM, and Lua code executes inside it.</p>
 <h4 id="Standard-Lua-vs-LuaJIT">Standard Lua vs LuaJIT</h4>
 <p>Standard Lua actually ships a VM of its own for performance reasons, so Lua code is not interpreted directly: the Lua compiler first compiles it into bytecode, and the Lua virtual machine then executes that bytecode.</p>
@@ -528,7 +528,7 @@ This post is both an analysis and my own study notes from the book &quot;OpenRes
     <span class="post-meta-item-icon">
       <i class="fa fa-chart-line"></i>
     </span>
-    <span title="站点总字数">936k</span>
+    <span title="站点总字数">937k</span>
   </span>
 </div>
 <div class="busuanzi-count">

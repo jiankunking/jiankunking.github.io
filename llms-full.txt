@@ -20,7 +20,7 @@ Generated from 182 indexable articles. Each entry keeps its canonical URL and co
 - URL: https://jiankunking.com/http-versions-explained.html
 - Content type: original
 - Published: 2026-12-04
-- Updated: 2026-12-05
+- Updated: 2026-12-06
 - Summary: HTTP 语义近三十年未变，变的全是底层传输。本文以队头阻塞为主线，讲清 HTTP/1.1 长连接与排队、HTTP/2 二进制分帧与多路复用、HTTP/3 基于 QUIC 的独立流三次手术的原理与代价，整理超时链、GOAWAY、CPU 与 UDP 封禁等生产坑，并给出选型与观测指标。
 - Categories: Network
 - Tags: HTTP, Network, Performance, Protocol, Troubleshooting
@@ -109,15 +109,44 @@ Keep-Alive 没动那个前提：一条连接上，请求和响应必须一一对
 
 生产上的 1.1：坑都长在连接生命周期上
 
-偶发 502/EOF：超时链摆错了。 经典时间线：t=0 一个请求完成、连接归池；t=30s LB 空闲超时先到，悄悄关掉这条连接，客户端不知情，池里仍标"可用"；t=45s 新请求复用这条"活连接"，对端回 RST/EOF，经过代理就表现为 502——而池自己要到 60s 才淘汰它，冲突窗口就是这中间的 30 秒。低流量才出现（流量大连接不会闲置），持续打满的压测碰不到空闲窗口，容易漏掉它。修法是把顺序摆对，每条连接上都是复用端先淘汰：客户端-代理是一条连接、代理-上游是另一条，两段各摆各的，原则只有一条——复用这条连接的一端先动手淘汰，别让中间设备抢先静默杀掉它。客户端还要对池连接自动重连 + 幂等重试。Keep-Alive 头本身只是提示不是合同（Keep-Alive: timeout=5, max=100 是服务端"预告"，它可以提前关），客户端必须把"连接随时可能失效"当常态。
+偶发 502/EOF：超时链摆错了。 经典时间线：t=0 一个请求完成、连接归池；t=30s LB 空闲超时先到，悄悄关掉这条连接，客户端不知情，池里仍标"可用"；t=45s 新请求复用这条"活连接"，对端回 RST/EOF，经过代理就表现为 502——而池自己要到 60s 才淘汰它，冲突窗口就是这中间的 30 秒。低流量才出现（流量大连接不会闲置），持续打满的压测碰不到空闲窗口，容易漏掉它。修法三条：
 
-图里最后那个坑单独说透，它和上面的空闲超时是两种故障模式。连接闲着时的探测靠 keepalive，但 Linux 默认 tcp_keepalive_time 是 7200 秒——两小时不吭声才开始探，要用它兜底必须显式调小。真正凶的是另一种：请求发出去了，对端机器或 LB 静默拔线（不回 RST），发送缓冲区里躺着没被确认的数据——此时内核把它当丢包而不是连接死了，走的是重传路径：指数回退一次次重发，传满 tcp_retries2（默认 15）次才认输。这段时间里 keepalive 全程不上场，怎么调都不顶用，这就是"keepalive 被重传压住"。更糟的是时长：退避序列加起来 15 分钟起步（图里的 924.6s 是理想化下界，内核文档给的区间是十几到三十分钟），期间应用的 read/write 挂死，同步 RPC 线程整批冻住。解法两条，缺一不可：一是按故障发现目标调低 tcp_retries2（代理、接入层常调到 3~5，用一点极端弱网的容忍换秒级故障发现）；二是应用层心跳和请求超时不能省——协议层心跳（keepalive）只证明对端内核还在回 ACK，证明不了对端进程还活着（进程死锁时内核照样应答），应用层探活才是判断"它还能不能干活"的唯一依据。
+- 每条连接上都是复用端先淘汰：客户端-代理是一条连接、代理-上游是另一条，两段各摆各的，原则只有一条——复用这条连接的一端先动手淘汰，别让中间设备抢先静默杀掉它。
+
+- 客户端对池连接自动重连 + 幂等重试：把"池里的连接随时可能已死"当常态。
+
+- Keep-Alive 头只是提示不是合同：Keep-Alive: timeout=5, max=100 是服务端"预告"，它可以提前关，不能拿它推算淘汰时机。
+
+图里最后那个坑单独说透。它和上面的空闲超时是两种故障模式，内核按"发送缓冲区里有没有未确认数据"分流，两者的探测机制、时长、事故形态全不一样：
+
+连接闲着（无数据在途）
+卡在半路（有未确认数据）
+
+探测走哪套 |
+keepalive |
+重传退避 |
+
+发现故障要多久 |
+默认 tcp_keepalive_time 7200s 才开始探，两小时起步 |
+指数回退传满 tcp_retries2（默认 15）次，15 分钟起步 |
+
+典型事故 |
+闲置连接的对端悄悄没了，没人察觉 |
+请求发出后对端静默拔线（不回 RST），read/write 挂死、同步 RPC 线程整批冻住 |
+
+两个时长都别当精确值：7200s 是 keepalive 的默认参数，真实现网几乎一定要显式调小；924.6s（图里的数）只是重传退避累加的理想化下界，内核文档给的区间是十几到三十分钟。注意右列（卡在半路）里 keepalive 全程不上场，怎么调都不顶用——这就是"keepalive 被重传压住"。解法两条，缺一不可：
+
+- 按故障发现目标调低 tcp_retries2：代理、接入层常调到 3~5，用一点极端弱网的容忍换秒级故障发现。
+
+- 应用层心跳和请求超时不能省：协议层心跳（keepalive）只证明对端内核还在回 ACK，证明不了对端进程还活着（进程死锁时内核照样应答）；应用层探活才是判断"它还能不能干活"的唯一依据。
 
 肥大的头。 Cookie 全量随身，每请求几百字节到 1KB 白背；Nginx 默认 large_client_header_buffers 是 4 个 8k，两个数字各管一种 400：单个头字段装不进一块缓冲区（超 8k）就是 400，请求行超长回 414；请求行加全部头字段超过 4 块（总量 32k）同样 400——调参前先分清炸的是哪一种。1.1 时代只能 Cookie 瘦身忍着，这笔账到 HTTP/2 由 HPACK 结。
 
-慢速攻击（Slowloris）：几个连接每十秒发一个字节占满 worker。网关必须配头读取超时 + 单 IP 连接数上限。
+慢速攻击（Slowloris）。 服务器要读完整个请求头才能干活，干活的 worker（线程/进程池）就那么些。攻击者开上一批连接（数量对齐 worker 池大小），每条只发半个请求头、不发结尾空行，然后十秒滴一个字节——在按空闲计时的服务器上，每滴一个字节计时器就清零，连接永不超时，一条占死一个 worker，凑够池子大小就把服务占满，正常请求全排队等死。杀伤极度不对称：攻击者每秒几百字节，废掉一个站。防御正对着机制来：头读取超时（Nginx client_header_timeout、Apache mod_reqtimeout）给"读完请求头"设总时限，滴水续命到点即断；单 IP 连接数上限（Nginx limit_conn）让一个来源凑不齐占满池子的连接数。
 
-请求走私（Request Smuggling）：前后端代理对 Content-Length 和 Transfer-Encoding 谁优先判断不一致，一个包被读成两个请求，走私请求寄生在受害者请求前被后端执行，还能污染共享缓存。解法是规范化而不是拉黑名单：同时带这两个头、两个 Content-Length 不一致、Transfer-Encoding 不在最末段、裸 CR 或异常折行、头名前带空白——这类畸形报文统一拒收或按同一套规则重写，前后端各解各的照样出事。走私也没随 1.1 退场：h2/h3 降到 h1 的网关是新一代走私面（H2.CL / H2.TE 变种），后端代理信任的是降级后重拼的请求，协议转换处必须重建请求、剥掉不该透传的头。
+请求走私（Request Smuggling）：前后端代理对 Content-Length 和 Transfer-Encoding 谁优先判断不一致，一个包被读成两个请求，走私请求寄生在受害者请求前被后端执行，还能污染共享缓存。解法是规范化而不是拉黑名单：同时带这两个头、两个 Content-Length 不一致、Transfer-Encoding 不在最末段、裸 CR 或异常折行、头名前带空白——这类畸形报文统一拒收或按同一套规则重写，前后端各解各的照样出事。
+
+走私也没随 1.1 退场：h2/h3 降到 h1 的网关是新一代走私面（H2.CL / H2.TE 变种），后端代理信任的是降级后重拼的请求，协议转换处必须重建请求、剥掉不该透传的头。
 
 重试风暴：网关超时 3s、上游处理要 5s，网关切了上游还在跑，客户端一重试流量翻倍。超时必须逐层放大，重试必须幂等。
 
@@ -125,7 +154,17 @@ Keep-Alive 没动那个前提：一条连接上，请求和响应必须一一对
 
 二、HTTP/2：话术换了，路还是那条路
 
-1.1 的病根（排队）摆在那，解法直觉上很直接：既然串行慢，就并行。HTTP/2（蓝本：Google 2010 年起的实验协议 SPDY，定稿后被放弃）先做了一个关键取舍：把 HTTP 拆成语义和语法两层——方法、状态码、头字段规则基本沿用，报文怎么打包传输全部重写。URI 里连新协议名都没加，https:// 照旧，靠 ALPN（Application-Layer Protocol Negotiation，应用层协议协商）在 TLS 握手时悄悄定版本：它是 TLS 的一个扩展，ClientHello 里客户端列出自己会说的协议（http/1.1、h2……），ServerHello 里服务端挑一个，握手完成版本就定了——URL、端口、证书全都不用动，换版本发生在加密层里面；HTTP/3 的 h3 也是同一套机制谈出来的，只是谈判发生在 QUIC 内置的 TLS 里。明文其实还留着一扇门：Upgrade: h2c——h2c 即明文版 HTTP/2，客户端按 1.1 发请求、带上升级头，服务端回 101 Switching Protocols 后整条连接切成 2。协议里有，现实里浏览器全都没实现它、公网又几乎全站 HTTPS，只剩内网 gRPC 明文直连在走，所以公网 HTTP/2 的实际入口就 ALPN 一条。反过来还有个诡异的失效模式：服务端明明开了 h2，流量却走了 1.1——多半是链路中间有终结 TLS 的老设备（企业安全网关、老 LB、做 HTTPS 浏览的杀毒软件），ALPN 是跟"谁终结 TLS"谈的，它们只认 1.1 就被迫谈成 http/1.1，后半程是不是 h2 与你服务端的配置无关；第一排查点就是握手日志里的 ALPN 结果（curl -v 的 ALPN: server accepted h2 / http/1.1），谈成 1.1 说明有人在中间劫持了握手。这也给开头那句"语义三十年没变"补上了机制：三个版本共享同一套核心 HTTP 语义，演进主要发生在消息编码、连接复用和传输机制上。语法层它干了四件事：
+1.1 的病根（排队）摆在那，解法直觉上很直接：既然串行慢，就并行。HTTP/2（蓝本：Google 2010 年起的实验协议 SPDY，定稿后被放弃）先做了一个关键取舍：把 HTTP 拆成语义和语法两层——方法、状态码、头字段规则基本沿用，报文怎么打包传输全部重写。URI 里连新协议名都没加，https:// 照旧。
+
+版本是在 TLS 握手里悄悄谈定的，这块有三个要点：
+
+- ALPN（Application-Layer Protocol Negotiation，应用层协议协商）：TLS 的一个扩展，ClientHello 里客户端列出自己会说的协议（http/1.1、h2……），ServerHello 里服务端挑一个，握手完成版本就定了——URL、端口、证书全都不用动，换版本发生在加密层里面；HTTP/3 的 h3 也是同一套机制谈出来的，只是谈判发生在 QUIC 内置的 TLS 里。
+
+- 明文还留着一扇门：Upgrade: h2c。h2c 即明文版 HTTP/2，客户端按 1.1 发请求、带上升级头，服务端回 101 Switching Protocols 后整条连接切成 2。协议里有，现实里浏览器全都没实现它、公网又几乎全站 HTTPS，只剩内网 gRPC 明文直连在走——所以公网 HTTP/2 的实际入口就 ALPN 一条。
+
+- "开了 h2 却走了 1.1"的排查。ALPN 是跟"谁终结 TLS"谈的：链路中间有终结 TLS 的老设备（企业安全网关、老 LB、做 HTTPS 浏览的杀毒软件），它们只认 1.1 就被迫谈成 http/1.1，后半程是不是 h2 与你服务端的配置无关。第一排查点是握手日志里的 ALPN 结果（curl -v 的 ALPN: server accepted h2 / http/1.1）：谈成 1.1 说明有人在中间劫持了握手。
+
+这也给开头那句语义三十年没变补上了机制：三个版本共享同一套核心 HTTP 语义，演进主要发生在消息编码、连接复用和传输机制上。语法层它干了四件事：
 
 - 二进制分帧：消息切成 9 字节帧头的二进制块（长度 3B + 类型 1B + 标志 1B + 流 ID 4B），帧带流 ID 交错发送、按流重组。文本协议的解析歧义和低效压缩一并解决。
 
@@ -157,9 +196,9 @@ HPACK 的动态表还有两笔不写在纸面上的账。一是生效前提：�
 
 到这里很美。然后想起一件事：TCP 不知道你的流是什么。
 
-先对齐两个词，后面全靠它们读：流是独立的一个请求/响应会话，页面上四条互不相干的资源就是四条流；帧是同一条流被切出的数据块，一条流的多个帧拼起来才是完整的响应。多路复用就是逻辑上分流传、物理上把各流的帧交错塞进同一条 TCP 字节流。下面动图里四行是四条不同的流，每行两个色块是同一条流的先后两帧，行与行之间才是不同的流；三块面板是同一个场景演两遍：同样的四条流、同样的丢包，只是底下的运输队不同。
+先对齐两个词，后面全靠它们读：流是独立的一个请求/响应会话，页面上四条互不相干的资源就是四条流；帧是同一条流被切出的数据块，一条流的多个帧拼起来才是完整的响应。多路复用就是逻辑上分流传、物理上把各流的帧交错塞进同一条 TCP 字节流。下一节的动图 1（队头阻塞三版本对比）里，四行是四条不同的流，每行两个色块是同一条流的先后两帧，行与行之间才是不同的流；三块面板是同一批四条请求演三遍，后两块是同一个丢包场景演两遍：同样的四条流、同样的丢包，只是底下的运输队不同。
 
-还有一层容易看错：动图里每行一条横线，像四条独立通道——其实四条流共用同一条 TCP 连接，横线只是流的轨道。对照三代：1.1 的六条队是六条真连接，坏一条只堵一条；2 把四条流压进一条真连接，一根管道破洞，全体被压；3 也是一条连接（QUIC），但丢包账记到每条流头上。
+还有一层容易看错：动图 1 里每行一条横线，像四条独立通道——其实四条流共用同一条 TCP 连接，横线只是流的轨道。对照三代：1.1 的六条队是六条真连接，坏一条只堵一条；2 把四条流压进一条真连接，一根管道破洞，全体被压；3 也是一条连接（QUIC），但丢包账记到每条流头上。
 
 流 ID 另有三条规矩：帧头里的流 ID 是 31 位，0 号流专供连接控制用；客户端开的流是奇数、服务端开的是偶数（Server Push 就是先用 PUSH_PROMISE 预留一个偶数流）；每个发起端的 ID 各自单调递增、用过不复用。ID 空间烧完之前，新流就得挪去新连接，服务端可发 GOAWAY 优雅收尾——所以 GOAWAY 既是事故信封，也是正常退休流程。
 
@@ -195,17 +234,31 @@ P43、P44（缺口之后）：其实已经到了，躺在内核接收缓冲区�
 
 故障域变大。 1.1 里一个坏请求只是那个请求 400；2 里要分两级：格式坏的头通常是流级错误，对端 RST_STREAM 单杀这条流，别的流不受伤；但 HPACK 压缩状态全连接共享，解码一错位就是连接级错误（COMPRESSION_ERROR）：压缩状态回不去了，只能关连接——规范要求此时先发 GOAWAY 再关，在途请求被连接关闭拖挂。GOAWAY 本身只是关停信封，但它带一个 last-stream-id：ID 不超过它的流服务端承诺处理，超过的流它压根没碰、客户端可以安全重试——所以收到 GOAWAY 别把连接上所有请求无脑重发，按这个 ID 切开，否则一次优雅关停就演成重试风暴。
 
-最常见的升级路径是超大头，两头都通向连接事故：硬解，压缩炸弹（压缩后很小、解出来爆内存）灌爆解码器；掐在半路，共享状态当场错位。网关要用 max_header_list_size 把它摁死在流级：握手时双方互发 SETTINGS_MAX_HEADER_LIST_SIZE，声明头列表的大小上限——口径是整个头列表的解压后总大小（全部字段的名+值合计，每个字段再记 32 字节开销），不是单个字段。注意它是通告不是合同：对方可以超限发，接收端想拒也得先把整个字段块解压完（压缩状态是共享的，掐在半路就错位了），再以流级错误回敬（RST_STREAM 或 431 Request Header Fields Too Large）——一个请求死，连接和别的流活着；真解压不出来才是连接级事故。配置在网关：Envoy 的 max_request_headers_kb、Nginx 的 large_client_header_buffers（1.25.1 起接管头尺寸，旧的 http2_max_header_size 已废弃）。留神口径差：32 字节开销是 RFC 的记账法，组件配置参数未必这么算（不少实现的上限只按纯名+值计），配置值不能直接等同于 SETTINGS_MAX_HEADER_LIST_SIZE，否则"配了 80KB、60KB 就 431"的坑就在这，以组件文档和实测为准。
+最常见的升级路径是超大头，两头都通向连接事故：硬解，压缩炸弹（压缩后很小、解出来爆内存）灌爆解码器；掐在半路，共享状态当场错位。网关要用 max_header_list_size 把它摁死在流级——握手时双方互发 SETTINGS_MAX_HEADER_LIST_SIZE，声明头列表的大小上限。四个要点：
+
+- 口径是整个头列表：解压后总大小（全部字段的名+值合计，每个字段再记 32 字节开销），不是单个字段。
+
+- 通告不是合同：对方可以超限发，接收端想拒也得先把整个字段块解压完（压缩状态是共享的，掐在半路就错位了），再以流级错误回敬（RST_STREAM 或 431 Request Header Fields Too Large）——一个请求死，连接和别的流活着；真解压不出来才是连接级事故。
+
+- 配置在网关：Envoy 的 max_request_headers_kb、Nginx 的 large_client_header_buffers（1.25.1 起接管头尺寸，旧的 http2_max_header_size 已废弃）。
+
+- 留神口径差：32 字节开销是 RFC 的记账法，组件配置参数未必这么算（不少实现的上限只按纯名+值计），配置值不能直接等同于 SETTINGS_MAX_HEADER_LIST_SIZE，否则"配了 80KB、60KB 就 431"的坑就在这，以组件文档和实测为准。
 
 流控窗口里有道算术题。 RFC 默认初始窗口 65535 字节，100ms 往返链路上：64KB ÷ 0.1s ≈ 5Mbps——这是额度维持在初始值时的估算，不是协议上限。算之前先分清两级：65535 是每条流的初值，连接级窗口的初值同样是 65535、被所有流共享，多流并发时连接窗口才是总闸，单流额度开再大也绕不过它；也别默认所有 HTTP/2 都卡这个数——现代浏览器建连就发 WINDOW_UPDATE 把窗口放大，真卡 64KB 龟速的多是老旧客户端和没做补窗的自研实现。实现不主动发 WINDOW_UPDATE 补窗，大文件就是龟速（额度用完就停）；开太大反过来灌爆慢客户端内存。上线前压大文件场景，别信默认值。
 
 两个被高估的特性
 
-Server Push 在公网浏览器场景已经死了，Chrome 2022 年移除支持。但要说清边界：协议能力没被废除，PUSH_PROMISE 帧还在，两端实现都支持时（比如自研的私有链路）依旧可用——主流网关未必收，Envoy 就明确不支持接收 PUSH_PROMISE 帧。死掉的是公网浏览器这条价值链：推了用户缓存里已有的资源纯属烧带宽，客户端能禁用推送或用 RST_STREAM 取消单条，但带宽已经花了，缓存不一致时更糟。流优先级在浏览器场景也基本无效，依赖树加权重那套浏览器不按它调度，Chrome 后来也弃了旧方案（RFC 9113 修订时把这套依赖树标记为废弃，现行的是 RFC 9218 可扩展优先级：urgency + incremental 两个标量参数，走 Priority 头字段或 PRIORITY_UPDATE 帧，实现轻得多）；自研客户端若真要做精细调度，可以在私有链路上自己安排帧的发送顺序，不依赖这套信令。公网场景加载顺序用 preload 和关键资源内联解决。
+Server Push 在公网浏览器场景已经死了，Chrome 2022 年移除支持。但要说清边界：协议能力没被废除，PUSH_PROMISE 帧还在，两端实现都支持时（比如自研的私有链路）依旧可用——主流网关未必收，Envoy 就明确不支持接收 PUSH_PROMISE 帧。死掉的是公网浏览器这条价值链：推了用户缓存里已有的资源纯属烧带宽，客户端能禁用推送或用 RST_STREAM 取消单条，但带宽已经花了，缓存不一致时更糟。
+
+流优先级是另一件被高估的事，在浏览器场景基本无效：依赖树加权重那套浏览器不按它调度，Chrome 后来也弃了旧方案（RFC 9113 修订时把这套依赖树标记为废弃，现行的是 RFC 9218 可扩展优先级：urgency + incremental 两个标量参数，走 Priority 头字段或 PRIORITY_UPDATE 帧，实现轻得多）。自研客户端若真要做精细调度，可以在私有链路上自己安排帧的发送顺序，不依赖这套信令。公网场景加载顺序用 preload 和关键资源内联解决。
 
 先排掉一个高频误会：Server Push 和 SSE（Server-Sent Events）中文都叫"服务端推送"，其实是两回事。Push 推的是"你本来就会来要的静态资源响应"，省一次请求往返；SSE 是服务器在一条长连接上单向持续推事件（text/event-stream，客户端用 EventSource 收），推的是"服务器想主动告诉你的数据"，省的是轮询——大模型流式输出走的就是它这类，跟 Push 的死活无关。SSE 也不挑 HTTP 版本，而且正好是主线的活例子：1.1 上一条 SSE 长连接占掉同域 6 条连接里的一条，开多了挤死别的资源；2/3 里它只是一条普通的流，多路复用下毫无压力。
 
-顺带交代两个常被问到的去处。公网预加载的接力棒给了 103 Early Hints（RFC 8297）：正式响应还在算，先回一个 103 带上 Link: rel=preload，客户端提前拉 CSS 和字体——只发提示不发数据，去不去取由客户端按缓存自己定，比 Push 温和，CDN 和浏览器都愿意接。WebSocket 也没消失，只是换了入口：1.1 靠 Upgrade 头换协议，2/3 靠 Extended CONNECT（RFC 8441 / RFC 9220，握手带 :protocol 伪头），链路上有一层网关不认它，就只能回落 1.1 的 Upgrade——"WebSocket 迁到 h2 反而连不上"多半卡在这。
+顺带交代两个常被问到的去处：
+
+- 公网预加载的接力棒给了 103 Early Hints（RFC 8297）：正式响应还在算，先回一个 103 带上 Link: rel=preload，客户端提前拉 CSS 和字体——只发提示不发数据，去不去取由客户端按缓存自己定，比 Push 温和，CDN 和浏览器都愿意接。
+
+- WebSocket 没消失，只是换了入口：1.1 靠 Upgrade 头换协议，2/3 靠 Extended CONNECT（RFC 8441 / RFC 9220，握手带 :protocol 伪头），链路上有一层网关不认它，就只能回落 1.1 的 Upgrade——"WebSocket 迁到 h2 反而连不上"多半卡在这。
 
 0-RTT 的钥匙其实在 TLS 1.3 手里：全握手时服务器发一张会话票据（PSK），下次回来客户端凭它自己算出早期密钥，把应用数据连着 ClientHello 一起发出——第一发就带数据，不等回话；TLS 1.2 的会话恢复仍要等服务器回一拍，没有这个窗口。HTTP/2 的请求帧正好整段打包成这份"早数据"，所以说 2 + TLS1.3 可以 0-RTT，与 HTTP 版本无关，谁住在 TLS 里谁受益。到了 QUIC，机制再换一层：早数据不走 TLS 记录层，装进 QUIC 自己的 0-RTT 包里，重放的账不变。账要算全：TCP 的 1 RTT 躲不掉，新连接是 1 RTT 发出请求，连接复用才是真 0 RTT（最后一层要到 QUIC 才清掉）。
 
@@ -217,15 +270,19 @@ Server Push 在公网浏览器场景已经死了，Chrome 2022 年移除支持�
 
 HOL（Head-of-Line blocking，队头阻塞）在 TCP 上似乎无解，但它之所以"无解"，是因为你在 TCP 身上修 TCP。UDP 天生不管顺序不管丢包（代价是可靠传输得自己造）。于是 HTTP/3 破天荒把 TCP 换成 UDP，真正的戏全在 QUIC 层：一个在 UDP 上重写的"伪 TCP + TLS + 多路复用"。对着三宗罪逐条看答案。
 
-按序交付？每条流独立记账。 QUIC 自己实现可靠传输：丢包按包号检测，数据按流 ID 和偏移重组，哪条流缺了数据就用新帧补哪条流。还是上面那张图的场景：42 号包丢了，只有"数据落在这个包里"的流等重传，其他流照常交付——QUIC 跑在 UDP/IP 上，中间没有 TCP 按序拦截；丢包影响面按"这个包里装了谁的帧"算，一个 QUIC 包可以同时带多条流的帧——这个包丢了，装在里面的几条流一起等重传，谁被装进包里谁倒霉；不同包之间才互不牵连。把排序保证从"每连接一条线"挪到"每流一条线"，这就是三次手术的终点。注意诚实的边界：流内部仍然有序，连接级拥塞也仍然影响全部流，QUIC 消灭的是"丢包引发的跨流等待"，不是网络拥塞本身。
+按序交付？每条流独立记账。 QUIC 自己实现可靠传输：丢包按包号检测，数据按流 ID 和偏移重组，哪条流缺了数据就用新帧补哪条流。还是上面那个丢包场景：42 号包丢了，只有"数据落在这个包里"的流等重传，其他流照常交付——QUIC 跑在 UDP/IP 上，中间没有 TCP 按序拦截；丢包影响面按"这个包里装了谁的帧"算，一个 QUIC 包可以同时带多条流的帧——这个包丢了，装在里面的几条流一起等重传，谁被装进包里谁倒霉；不同包之间才互不牵连。把排序保证从"每连接一条线"挪到"每流一条线"，这就是三次手术的终点。注意诚实的边界：流内部仍然有序，连接级拥塞也仍然影响全部流，QUIC 消灭的是"丢包引发的跨流等待"，不是网络拥塞本身。
 
-四元组绑死？Connection ID。 TCP 用（源 IP、源端口、目的 IP、目的端口）四元组标识连接，Wi-Fi 切 4G，IP 一变四元组就变，内核直接宣布连接不存在，DNS、TCP、TLS 全部重来，用户看到转圈。QUIC 的连接用不透明的 Connection ID 标识，换网不换身份，连接继续（CID 本身可以轮换）。但"继续"有前提，少一个就断给你看：发起迁移的基本是客户端（QUIC v1 里服务端不能主动搬家）；接收方看到新地址先发 PATH_CHALLENGE/PATH_RESPONSE 做路径验证，防地址伪造，验证不过就不迁；确认新地址后拥塞控制器和 RTT 估计整体重置（RFC 9000 §9.4），速度掉回慢启动再往上爬。NAT 重绑定同理解决。所以别把"换网不断连"写成业务承诺，重连加重试的兜底照旧要有——何况还有一关等着它：五元组防火墙（见代价清单）。
+四元组绑死？Connection ID。 TCP 用（源 IP、源端口、目的 IP、目的端口）四元组标识连接，Wi-Fi 切 4G，IP 一变四元组就变，内核直接宣布连接不存在，DNS、TCP、TLS 全部重来，用户看到转圈。QUIC 的连接用不透明的 Connection ID 标识，换网不换身份，连接继续（CID 本身可以轮换）。但"继续"有前提，少一个就断给你看：
 
-握手叠加？合成一个 RTT。 传统路径 TCP 1 RTT + TLS 1.2 2 RTT = 3 RTT 才发第一个请求；QUIC 把传输握手和 TLS 1.3 合并，首次 1 RTT，恢复 0-RTT 带着请求直接发。对比记这个：1.1/2 + TLS1.2 = 3 RTT，2 + TLS1.3 = 2 RTT，3 首次 = 1 RTT、恢复 = 0 RTT。
+- 发起迁移的基本是客户端：QUIC v1 里服务端不能主动搬家。
 
-外加一个隐藏红利：拥塞控制在用户态。TCP 的算法在内核里，换一个等操作系统升级；QUIC 的算法随应用发版，CUBIC、BBR 直接上灰度。红利自带阴影：算法行为跟着实现走，quiche、msquic、lsquic、ngtcp2 这些库的默认算法和细节各不相同，换库等于换网络行为，压测数据不能跨库平移。
+- 新地址要先验证：接收方看到新地址先发 PATH_CHALLENGE/PATH_RESPONSE 做路径验证，防地址伪造，验证不过就不迁。
 
-QPACK 是 HPACK 的地基重建，静态表从 61 项扩到 99 项（索引 0~98）。HPACK 动态表要两端按同样顺序更新，前提是帧按序到达——QUIC 帧可能乱序，前提没了。QPACK 改用两条单向流干活：一条发字典更新、一条回 ACK，乱序也安全，代价是引用了未到字典项的请求流要等它到（blocked stream）——但这是编码器的主动选择，不是必然事件：不想等就退回字面量多发几个字节，真要等也有解码器侧的 SETTINGS_QPACK_BLOCKED_STREAMS 卡着最大阻塞流数（默认 0，超了直接连接错误）…
+- 迁移后拥塞控制归零：确认新地址后拥塞控制器和 RTT 估计整体重置（RFC 9000 §9.4），速度掉回慢启动再往上爬。
+
+NAT 重绑定同理解决。所以别把"换网不断连"写成业务承诺，重连加重试的兜底照旧要有——何况还有一关等着它：五元组防火墙（见代价清单）。
+
+握手叠加？合成一个 RTT。 传统路径 TCP 1 RTT + TLS 1.2 2 RTT = 3 RTT 才发第一个请求；QUIC 把传输握手和 TLS 1.3 合并，首次 1 RTT，恢复 0-RTT 带着请求直接发。对比记这个：1.1/2 + TLS1.2 = 3 RTT，2 + T…
 
 ### 讲明白 TCP 和 UDP：序号账本、两个窗口与生产避坑
 
@@ -293,9 +350,9 @@ TCP 连接的实质是双方各记一本账，握手的目的就是把两本账�
 
 初始序号（ISN）为什么不总从 0 开始？RFC 9293 §3.4.1 给出的做法是把随时间变化的计数值，加到由四元组和密钥算出的伪随机值上。这样能减少旧连接的报文混进新连接，也使初始序号难以猜测。
 
-握手重发要分两侧看。Linux 服务端被动建连时，默认重发 SYN-ACK 5 次（tcp_synack_retries=5）：间隔 1、2、4、8、16 秒，最后再等 32 秒，共 63 秒。客户端主动建连走的是 SYN 重传计时；较新 Linux 按 tcp_syn_retries=6 和 tcp_syn_linear_timeouts=4 的默认组合，最终约 131 秒才超时，应用设置的连接超时可能更早触发。具体默认值见 Linux 内核文档。
+握手重发要分两侧看。Linux 服务端被动建连时，默认重发 SYN-ACK 5 次（tcp_synack_retries=5）：间隔 1、2、4、8、16 秒，最后再等 32 秒，共 63 秒。客户端主动建连走的是 SYN 重传计时；较新 Linux 按 tcp_syn_retries=6 和 tcp_syn_linear_timeouts=4 的默认组合，最终约 131 秒才超时，应用设置的连接超时可能更早触发。这两个参数一个管次数、一个管节奏：tcp_syn_linear_timeouts 让前 4 次重传保持约 1 秒的固定间隔、之后才转指数退避，且 SYN_SENT 状态下实际重传次数取两者之和（6+4=10 次），131 秒由此而来。具体默认值见 Linux 内核文档。
 
-半连接队列满时，tcp_syncookies 可以兜底。Linux 用 SYN-ACK 的序号携带校验信息，收到最后一个 ACK 再验证，因此不必为每个请求保留半连接队列项。没协商时间戳时，这条路径无法保留窗口缩放、SACK 许可等选项；验证通过后，连接仍要进入全连接队列。正常流量频繁触发 cookies 时，要查监听队列为什么积压。
+半连接队列满时，tcp_syncookies 可以兜底，思路是不记账：SYN-ACK 的序号本来就要被对端在最后一个 ACK 里回显，Linux 便把四元组、密钥和时间戳算出的校验值当作序号发出去，不再为每个请求保留半连接队列项；最后一个 ACK 到来时重算比对，对得上才重建连接。伪造源 IP 的攻击者收不到 SYN-ACK，也算不出能过关的序号。代价是 32 位序号装不下别的状态：窗口缩放、SACK 许可保不住，连接只能退回无缩放、无 SACK 的保守模式（窗口最大约 64 KB）；Linux 仅把 MSS 藏进时间戳选项捎带回去，没协商时间戳时连 MSS 都要猜。验证通过后，连接仍要进入全连接队列；正常流量频繁触发 cookies，说明队列平时就在积压，排查思路见第五节。
 
 2.3 丢包了怎么办：重传机制的演进
 
@@ -441,7 +498,7 @@ TCP 的坑
 
 服务重启时 bind() 报 EADDRINUSE。 先确认旧监听是否还在。如果只剩旧连接的 TIME_WAIT，Linux 通常要求新旧两侧在 bind() 前都设置 SO_REUSEADDR，才能重绑地址。它不会让新进程接管仍在运行的旧监听。见 socket(7)。
 
-两级监听队列溢出。 半连接队列记着尚未握手完成的请求，满时 Linux 可能丢 SYN，也可能走 SYN cookies。全连接队列存放已建连、等待 accept() 的连接。以 Linux 6.12 为例，全连接队列满时，抓包可能看到两种情况：
+两级监听队列溢出。 半连接队列记着尚未握手完成的请求，满时 Linux 可能丢 SYN，也可能走 SYN cookies。全连接队列存放已建连、等待 accept() 的连接。以 Linux 6.12 为例，全连接队列满时，抓包可能看到两种情况（见图 6）：
 
 - 连 SYN-ACK 都没见到。 服务端可能在收到 SYN 时就因全连接队列满而丢弃它，不能仅凭这一点认定半连接队列满了。
 
@@ -521,15 +578,7 @@ ss -u -a -m # UDP 缓冲区占用与 drops
 
 参考资料
 
-- W. Richard Stevens《TCP/IP 详解 卷 1：协议》
-
-- RFC 9293（TCP 规范）、RFC 793（早期规范）、RFC 5681（经典拥塞控制）、RFC 6298（RTO 计算）
-
-- Linux 内核文档：IP Sysctl、SNMP 计数器
-
-- 酷壳《TCP 的那些事儿》上、下
-
-- 姊妹篇：讲明白 HTTP/1.1、HTTP/2 与 HTTP/3：队头阻塞的三次手术
+- W. Richard Stevens《TCP/IP…
 
 ### HTTP/1.1 与 HTTP/2：协议差异、AI 场景优劣与网关链路设计
 
@@ -16256,6 +16305,7 @@ master(194)节点日志：
 - Summary: 通过快递员类比解释TCP窗口机制，讨论发送窗口、接收窗口、MSS、确认策略和Window Scale，整理自《Wireshark网络分析就这么简单》。
 - Categories: Network
 - Tags: IP, Network, TCP, Window, Wireshark
+- Original source: https://book.douban.com/subject/26268767/
 - Original author: 林沛满
 
 The full copied/translated body is omitted from this machine-readable corpus; follow the canonical and original-source URLs above.
@@ -16269,6 +16319,7 @@ The full copied/translated body is omitted from this machine-readable corpus; fo
 - Summary: 整理自《Wireshark网络分析的艺术》，结合抓包讲解TCP在途字节数与网络承载量的计算方式，以及如何据此判断拥塞、丢包与重传等网络异常。
 - Categories: Network
 - Tags: Network, TCP, Wireshark
+- Original source: https://book.douban.com/subject/26710788/
 - Original author: 林沛满
 
 The full copied/translated body is omitted from this machine-readable corpus; follow the canonical and original-source URLs above.
@@ -16282,6 +16333,7 @@ The full copied/translated body is omitted from this machine-readable corpus; fo
 - Summary: 解释Wireshark常见提示信息的含义和排查方法，如抓包不完整、乱序、重复ACK、快速重传、零窗口等十余类提示，帮助初学者理解抓包分析线索并定位网络问题。
 - Categories: Network
 - Tags: Network, TCP, Wireshark
+- Original source: https://book.douban.com/subject/26710788/
 - Original author: 林沛满
 
 The full copied/translated body is omitted from this machine-readable corpus; follow the canonical and original-source URLs above.
@@ -16295,6 +16347,8 @@ The full copied/translated body is omitted from this machine-readable corpus; fo
 - Summary: 架构的本质是通过合理的内部编排，保证系统高度有序，能够不断扩展，满足业务和技术的变化。本文深入分析架构的本质、分类以及如何成为一名优秀的架构师。
 - Categories: Architecture
 - Tags: Application, Business, System-Design, Technology
+- Original source: https://time.geekbang.org/column/article/200825
+- Original author: 王庆友
 
 The full copied/translated body is omitted from this machine-readable corpus; follow the canonical and original-source URLs above.
 
@@ -27546,6 +27600,8 @@ es 7.x之后引入了indices.breaker.total.use_real_memory造成的
 - Summary: 介绍Apache Lucene的文档相关性评分机制，对比TF-IDF与BM25两种默认评分公式的计算思路与主要差异，并解释相关性在检索中的意义。
 - Categories: Elasticsearch
 - Tags: Elasticsearch, Lucene, Score
+- Original source: https://book.douban.com/subject/26318087/
+- Original author: Rafał Kuć、Marek Rogoziński
 
 The full copied/translated body is omitted from this machine-readable corpus; follow the canonical and original-source URLs above.
 
@@ -39305,6 +39361,7 @@ https://plumbr.io/handbook/gc-tuning-in-practice/other-examples/humongous-alloca
 - Summary: 整理自《大型网站技术架构》，介绍分布式缓存的一致性Hash算法原理，并分析如何通过虚拟节点改进该算法，改善节点增减时的数据迁移和负载不均衡问题。
 - Categories: Architecture
 - Tags: Algorithm, Cache, Consistent-Hash, Distributed, Reading Notes
+- Original source: https://book.douban.com/subject/25723064/
 - Original author: 李智慧
 
 The full copied/translated body is omitted from this machine-readable corpus; follow the canonical and original-source URLs above.
