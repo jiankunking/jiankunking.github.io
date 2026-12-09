@@ -457,7 +457,7 @@
 <h2 id="TCP四次挥手">TCP四次挥手</h2>
 <!-- ## 1
 
-![](/images/tcp-state-diagram/TCP四次挥手.png)
+![TCP四次挥手](/images/tcp-state-diagram/TCP四次挥手.png)
 
 断开的时候,我们可以看到,当A说"不玩了",就进入<code>FIN_WAIT_1</code>的状态,B收到"A不玩"的消息后,发送知道了,就进入<code>CLOSE_WAIT</code>的状态。
 
@@ -627,12 +627,12 @@ A直接跑路还有一个问题是,A的端口就直接空出来了,但是B不知
 
 <h3 id="CLOSE-WAIT-堆积的危害">CLOSE_WAIT 堆积的危害</h3>
 <p>每个 CLOSE_WAIT 连接会占据一个文件描述，堆积大量的 CLOSE_WAIT 可能造成文件描述符不够用，导致建连或打开文件失败，报错 <code>too many open files</code>:</p>
-<figure class="highlight plaintext"><div class="table-scroll" tabindex="0"><table><tr><td class="gutter"><pre><span class="line">1</span><br></pre></td><td class="code"><pre><span class="line">dial udp 9.215.0.48:9073: socket: too many open files</span><br></pre></td></tr></table></div></figure>
+<figure class="highlight text"><div class="table-scroll" tabindex="0"><table><tr><td class="gutter"><pre><span class="line">1</span><br></pre></td><td class="code"><pre><span class="line">dial udp 9.215.0.48:9073: socket: too many open files</span><br></pre></td></tr></table></div></figure>
 <p>如何判断?<br>
 检查系统 <code>CLOSE_WAIT</code> 连接数:</p>
-<figure class="highlight plaintext"><div class="table-scroll" tabindex="0"><table><tr><td class="gutter"><pre><span class="line">1</span><br></pre></td><td class="code"><pre><span class="line">lsof | grep CLOSE_WAIT | wc -l</span><br></pre></td></tr></table></div></figure>
+<figure class="highlight bash"><div class="table-scroll" tabindex="0"><table><tr><td class="gutter"><pre><span class="line">1</span><br></pre></td><td class="code"><pre><span class="line">lsof | grep CLOSE_WAIT | <span class="built_in">wc</span> -l</span><br></pre></td></tr></table></div></figure>
 <p>检查指定进程 CLOSE_WAIT 连接数:</p>
-<figure class="highlight plaintext"><div class="table-scroll" tabindex="0"><table><tr><td class="gutter"><pre><span class="line">1</span><br></pre></td><td class="code"><pre><span class="line">lsof -p $PID | grep CLOSE_WAIT | wc -l</span><br></pre></td></tr></table></div></figure>
+<figure class="highlight bash"><div class="table-scroll" tabindex="0"><table><tr><td class="gutter"><pre><span class="line">1</span><br></pre></td><td class="code"><pre><span class="line">lsof -p <span class="variable">$PID</span> | grep CLOSE_WAIT | <span class="built_in">wc</span> -l</span><br></pre></td></tr></table></div></figure>
 <p>主动关闭的一方发出 FIN 包，被动关闭的一方响应 ACK 包，此时，被动关闭的一方就进入了 <code>CLOSE_WAIT</code> 状态。如果一切正常，稍后被动关闭的一方也会发出 FIN 包，然后迁移到 <code>LAST_ACK</code> 状态。</p>
 <p>通常，<code>CLOSE_WAIT</code> 状态在服务器停留时间很短，如果你发现大量的 <code>CLOSE_WAIT</code> 状态，那么就意味着被动关闭的一方没有及时发出 FIN 包，一般来说都是被动关闭的一方应用程序有问题。</p>
 <h4 id="应用没有-Close">应用没有 Close</h4>
@@ -652,12 +652,12 @@ A直接跑路还有一个问题是,A的端口就直接空出来了,但是B不知
 <a target="_blank" rel="noopener" href="https://github.com/elastic/go-elasticsearch/issues/123">https://github.com/elastic/go-elasticsearch/issues/123</a></p>
 <p>发现其实是Golang的一个问题<br>
 <a target="_blank" rel="noopener" href="https://pkg.go.dev/net/http#Response">https://pkg.go.dev/net/http#Response</a></p>
-<figure class="highlight plaintext"><div class="table-scroll" tabindex="0"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br></pre></td><td class="code"><pre><span class="line">// The http Client and Transport guarantee that Body is always</span><br><span class="line">// non-nil, even on responses without a body or responses with</span><br><span class="line">// a zero-length body. It is the caller&#x27;s responsibility to</span><br><span class="line">// close Body. The default HTTP client&#x27;s Transport may not</span><br><span class="line">// reuse HTTP/1.x &quot;keep-alive&quot; TCP connections if the Body is</span><br><span class="line">// not read to completion and closed.</span><br></pre></td></tr></table></div></figure>
+<figure class="highlight text"><div class="table-scroll" tabindex="0"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br></pre></td><td class="code"><pre><span class="line">// The http Client and Transport guarantee that Body is always</span><br><span class="line">// non-nil, even on responses without a body or responses with</span><br><span class="line">// a zero-length body. It is the caller&#x27;s responsibility to</span><br><span class="line">// close Body. The default HTTP client&#x27;s Transport may not</span><br><span class="line">// reuse HTTP/1.x &quot;keep-alive&quot; TCP connections if the Body is</span><br><span class="line">// not read to completion and closed.</span><br></pre></td></tr></table></div></figure>
 <p>在代码中加上</p>
-<figure class="highlight plaintext"><div class="table-scroll" tabindex="0"><table><tr><td class="gutter"><pre><span class="line">1</span><br></pre></td><td class="code"><pre><span class="line">_ = res.String()</span><br></pre></td></tr></table></div></figure>
+<figure class="highlight text"><div class="table-scroll" tabindex="0"><table><tr><td class="gutter"><pre><span class="line">1</span><br></pre></td><td class="code"><pre><span class="line">_ = res.String()</span><br></pre></td></tr></table></div></figure>
 <p>问题解决</p>
 <p>如果直接使用net/http来发送请求，除了公用一个client之外，发送完数据后，也需要</p>
-<figure class="highlight plaintext"><div class="table-scroll" tabindex="0"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br><span class="line">8</span><br><span class="line">9</span><br></pre></td><td class="code"><pre><span class="line">resp, err := httpc.HttpClient.Do(req)</span><br><span class="line">if err != nil &#123;</span><br><span class="line">	return err</span><br><span class="line">&#125;</span><br><span class="line">defer resp.Body.Close()</span><br><span class="line">// 除了.Close()之后，还需要读取一下body,否则链接的状态还是TIME_WAIT</span><br><span class="line">// 以下两种读取方式，任选其一即可</span><br><span class="line">// _, err = ioutil.ReadAll(resp.Body)</span><br><span class="line">// io.Copy(ioutil.Discard, resp.Body)</span><br></pre></td></tr></table></div></figure>
+<figure class="highlight text"><div class="table-scroll" tabindex="0"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br><span class="line">8</span><br><span class="line">9</span><br></pre></td><td class="code"><pre><span class="line">resp, err := httpc.HttpClient.Do(req)</span><br><span class="line">if err != nil &#123;</span><br><span class="line">	return err</span><br><span class="line">&#125;</span><br><span class="line">defer resp.Body.Close()</span><br><span class="line">// 除了.Close()之后，还需要读取一下body,否则链接的状态还是TIME_WAIT</span><br><span class="line">// 以下两种读取方式，任选其一即可</span><br><span class="line">// _, err = ioutil.ReadAll(resp.Body)</span><br><span class="line">// io.Copy(ioutil.Discard, resp.Body)</span><br></pre></td></tr></table></div></figure>
 <p>关于TIME_WAIT一些其它资料推荐:</p>
 <ul>
 <li><a href="/attachments/网络编程实战/10-TIME_WAIT：隐藏在细节下的魔鬼.pdf" target="_blank" rel="noopener noreferrer">10-TIME_WAIT：隐藏在细节下的魔鬼</a></li>

@@ -384,7 +384,7 @@
 <p>如上图所示，消费事件主题中的事件将触发后处理任务。我们希望只有当Snuba事件消费者将事件存储到ClickHouse时，后处理任务组件才能处理事件，以便后处理任务可以读取事件。</p>
 <p>为此，我们让Snuba在事件写入ClickHouse后发出通告（advertise）。通告通过另一个Kafka主题（commit log topic，提交日志主题）传递，Snuba事件消费者在提交偏移量后向该主题写入消息。</p>
 <p>以下代码段是有关提交日志主题的有效负载示例。消息的键通过提供主题，分区和组来标识事件主题。有效负载本身就是要提交的偏移量。</p>
-<figure class="highlight plaintext"><div class="table-scroll" tabindex="0"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br></pre></td><td class="code"><pre><span class="line">key: events:0:snuba-consumers #topic:partition:group</span><br><span class="line">payload: 70</span><br></pre></td></tr></table></div></figure>
+<figure class="highlight text"><div class="table-scroll" tabindex="0"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br></pre></td><td class="code"><pre><span class="line">key: events:0:snuba-consumers #topic:partition:group</span><br><span class="line">payload: 70</span><br></pre></td></tr></table></div></figure>
 <p>启动同步消费者时，需要从提交日志主题重新加载所有分区的状态（最后提交的偏移量）。为了使此过程快速进行，提交日志主题是一个日志压缩（compaction）主题，并且初始偏移量设置为最早的（最早的提交偏移量）。</p>
 <p>由于我们仅在Kafka消息存储在ClickHouse中时才提交它们，因此这是我们需要的解决方案；它是由我们的<a target="_blank" rel="noopener" href="https://github.com/getsentry/batching-kafka-consumer">批处理Kafka消费者</a>执行的。</p>
 <p>现在，我们在Kafka中有一个主题，它告诉我们通过Snuba Consumer从每个分区消费的偏移量是多少。因此，只有在消费者处理了偏移量后，我们才需要对事件进行后处理。</p>
