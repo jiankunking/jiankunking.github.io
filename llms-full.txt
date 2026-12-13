@@ -21,7 +21,7 @@ Generated from 179 indexable articles. Each entry keeps its canonical URL and co
 - Content type: original
 - Published: 2026-12-12
 - Updated: 2026-12-12
-- Summary: 先讲架构：APISIX 的通用网关假设在 AI 流量上撞了什么墙，AISIX 用四个架构转向解决；再讲一次请求的 完整流程；最后盘点这些转向换来了哪些能力。用 6 张图与分节清单给出能力盘点、16 个场景、80/100 打分， 以及从 APISIX 迁移的三步走与 10 个坑。
+- Summary: 先讲架构：APISIX 的通用网关假设在 AI 流量上撞了什么墙，AISIX 用四个架构转向解决；再讲一次请求的 完整流程；最后盘点转向换来的家当：能力清单、16 个场景、80/100 打分、APISIX 迁移三步走与 10 个坑、 开源版补位与上线 Checklist。
 - Categories: AI
 - Tags: AI Gateway, AISIX, API7, APISIX, Gateway, LLM, 源码
 
@@ -40,9 +40,9 @@ Article text:
  窄屏可左右滑动看完整图。
 
  AISIX 能力地图
- 四类调用方（OpenAI SDK、Claude SDK、Codex 与 Gemini 客户端、Agent）都指向同一个 AISIX 数据面；数据面内分四行能力：准入（API Key、OIDC/JWT、模型白名单、IP 白名单）、治理（限流、预算、输入输出审查、缓存）、路由（六种选路策略、五家协议互转、故障转移冷却、真实推理探活）、扩展（MCP 工具网关、A2A 网关、指标日志用量、配置热更新），下方是六类上游模型服务，最底部虚线框是只有商业版才提供的控制面能力。
+ 四类调用方（OpenAI SDK、Claude SDK、Codex 与 Gemini 客户端、Agent）都指向同一个 AISIX 数据面；数据面内分四行能力：准入（API Key、OIDC/JWT、模型白名单、IP 白名单）、治理（限流、预算执行与成本归因、输入输出审查、缓存）、路由（六种选路策略、五家协议互转、故障转移冷却、真实推理探活）、扩展（MCP 工具网关、A2A 网关、指标日志用量、配置热更新），下方是六类上游模型服务，最底部虚线框是只有商业版才提供的控制面能力。
 
- OpenAI SDK / curlClaude SDKCodex · Gemini 客户端Agent（MCP / A2A）AISIX 数据面 · 单个 Rust 二进制开源版（Apache-2.0）准入API Key 哈希OIDC · JWT模型白名单IP 白名单治理RPM / TPM 限流预算与成本输入输出审查缓存 · 语义缓存路由6 种选路策略5 家协议互转故障转移冷却真实推理探活扩展MCP 工具网关A2A 网关指标·日志·用量配置热更新没有插件机制：扩展点只有 审查脚本 / 透传路由 / 观测出口 三个OpenAIAnthropicGemini / VertexAWS BedrockAzure OpenAI自建 vLLM商业版才有（AISIX Enterprise / Cloud 控制面）Dashboard 看板 · 预算数据源 · 组织 RBAC 与成员 · 审计历史 · 凭证加密存储
+ OpenAI SDK / curlClaude SDKCodex · Gemini 客户端Agent（MCP / A2A）AISIX 数据面 · 单个 Rust 二进制开源版（Apache-2.0）准入API Key 哈希OIDC · JWT模型白名单IP 白名单治理RPM / TPM 限流预算执行 · 成本归因输入输出审查缓存 · 语义缓存路由6 种选路策略5 家协议互转故障转移冷却真实推理探活扩展MCP 工具网关A2A 网关指标·日志·用量配置热更新没有插件机制：扩展点只有 审查脚本 / 透传路由 / 观测出口 三个OpenAIAnthropicGemini / VertexAWS BedrockAzure OpenAI自建 vLLM商业版才有（AISIX Enterprise / Cloud 控制面）Dashboard 看板 · 预算数据源 · 组织 RBAC 与成员 · 审计历史 · 凭证加密存储
 
  图 1｜AISIX 能力地图：四类调用方进来，六类模型服务出去，中间就是开源版数据面的全部家当
 
@@ -156,8 +156,8 @@ apisix/core/config_etcd.lua、apisix/cli/ngx_tpl.lua |
 没有 shared dict 读锁，热更不重启、不阻塞请求 |
 
 4 |
-流式一等公民：SSE 走核心链路，每个 chunk 有独立超时，审查可挂在 chunk 流上 |
-边流边审可做、客户端断开即停、TTFT 有直方图 |
+流式一等公民：SSE 走核心链路，每个 chunk 有独立超时，审查挂在流上（逐窗判或收尾判，判定前扣住内容） |
+流式中途可拦、客户端断开即停、TTFT 有直方图 |
 
 2.4 架构更新直接换来的能力差异
 
@@ -172,7 +172,7 @@ ai-proxy + ai-protocols 转换器 |
 转换在核心数据流里，不是插件叠加 |
 
 ai-prompt-guard + ai-*-moderation |
-13 种审查 + 流式 chunk 审查 |
+13 种审查 + 流式输出审查（逐窗 / 收尾判定） |
 审查在处理链有固定位置，能挂到 SSE 流上 |
 
 limit-* 插件 + 各自的 Redis 策略 |
@@ -201,6 +201,8 @@ filter_func 写 Lua 路由函数 |
 
 一句话：APISIX 是"通用网关，用插件长出 AI 能力"；AISIX 是"AI 数据面，把处理链写死"。前者换来扩展性，后者换来性能确定性与协议完整性——这就是迁移时"直接对得上 / 要换实现 / 直接没有"三类分野的由来，见第七章。
 
+补一个对称的判断：这不等于"APISIX 不适合 AI 流量"。当 AI 流量只占一小部分、模型就一两家、也不需要按 token 算账与内容审查时，在 APISIX 上用 ai-proxy 类插件做 AI 转发、单网关统一管理的运维成本更低。两者定位不同——APISIX 是通用网关兼做 AI，AISIX 是专用 AI 数据面——AISIX 的价值从"AI 流量要治理、要算账、要多厂商"开始显现。
+
 三、一次请求的完整流程
 
 第一章的三平面表把 AISIX 卡在数据面上；判断这个数据面够不够格，尺子是："一次请求的五问"——你是谁、能否调、能否放行、发到哪、用了多少——它答到什么程度？
@@ -221,11 +223,57 @@ filter_func 写 Lua 路由函数 |
  窄屏可左右滑动看完整图。
 
  AISIX 一次请求的完整走向
- 纵向九步主链，每步为“标题 + 两行细节”：1 请求入口（OpenAI、Anthropic、Responses、Gemini 四类端点，typed 端点只吃 JSON）；2 认证（API Key 只存哈希，OIDC/JWT 走 JWKS 或 HMAC、默认拒绝）；3 准入（模型白名单与客户端 IP 段）；4 放行判断（13 种输入审查 enforce/monitor、RPM/TPM 限流、预算预检）；5 选路（平滑加权轮询、一致性哈希、故障转移、成本最低、延迟最低、最闲优先，探活与冷却）；6 协议转换（入口格式转 ChatFormat 再转上游方言，流式边收边转）；7 转发上游（凭证由网关注入，流式 SSE 或非流式）；8 响应处理（输出审查、PII 就地打码、usage 解析归一）；9 记账回传（access log、指标、用量事件，按 API Key、成员、团队归属）。第 2 到第 5 步各有一条红色分支指向右侧“拒绝与错误出口”面板，标注 401/403、403、403/429、503 状态码；面板列出常见出口：401/403 认证与 ACL、400 参数、429 限流/预算、503 无可用上游/过载。第 7 步转发失败有一条橙色回路：先冷却，再回到第 5 步选路换一台。底部注明除拒绝与重试外没有其他分支。
+ 纵向九步主链，每步为“标题 + 两行细节”：1 请求入口（OpenAI、Anthropic、Responses、Gemini 四类端点，typed 端点只吃 JSON）；2 认证（API Key 只存哈希，OIDC/JWT 走 JWKS 或 HMAC、默认拒绝）；3 准入（模型白名单与客户端 IP 段）；4 放行判断（13 种输入审查 enforce/monitor、RPM/TPM 限流、预算预检）；5 选路（平滑加权轮询、一致性哈希、故障转移、成本最低、延迟最低、最闲优先，探活与冷却）；6 协议转换（入口格式转 ChatFormat 再转上游方言，流式边收边转）；7 转发上游（凭证由网关注入，流式 SSE 或非流式）；8 响应处理（输出审查、PII 就地打码、usage 解析归一）；9 记账回传（access log、指标、用量事件，按 API Key、成员、团队归属）。第 2 到第 5 步各有一条红色分支指向右侧“拒绝与错误出口”面板，标注 401/403/503、403、422/429、503 状态码；面板列出常见出口：401/403 认证与 ACL、400 参数 · 422 内容过滤、429 限流/预算、503 无可用上游/过载。第 7 步转发失败有一条橙色虚线回路：从第 7 步出发，先冷却，再回到第 5 步选路换一台。底部注明除拒绝与重试外没有其他分支。
 
- AISIX 一次请求的完整走向主链九步、每步两行细节；分支只有两类——拒绝走右侧出口，转发失败回选路重试1请求入口OpenAI / Anthropic / Responses / Geminityped 端点只吃 JSON，multipart 限音频/图片2认证API Key 只存哈希，比对即忘OIDC/JWT 走 JWKS 或 HMAC，默认拒绝3准入模型白名单：名单外的模型一律拒客户端 IP 段限制来源4放行判断13 种输入审查，enforce 拦截 / monitor 只记RPM/TPM 限流 + 预算预检，超了即拒5选路平滑加权轮询 / 一致性哈希 / 故障转移成本最低 / 延迟最低 / 最闲优先 + 探活冷却6协议转换入口格式 → 内部 ChatFormat→ 上游方言，流式边收边转7转发上游凭证由网关注入，调用方不见密钥流式 SSE / 非流式8响应处理输出审查（与输入同一套 13 种）PII 就地打码 · usage 解析归一9记账回传access log · 指标 · 用量事件按 API Key / 成员 / 团队归属拒绝与错误出口状态码与错误体按客户端协议归一，三种信封都覆盖拒绝也打日志与指标，能定位到是哪一步拒的常见出口401/403 认证与 ACL400 参数 · 429 限流/预算503 无可用上游/过载401/403403403/429503 无可用上游转发失败先冷却，再回选路换一台主链之外只有两类分支：拒绝（右）与重试（回选路）——没有隐藏路径
+ AISIX 一次请求的完整走向主链九步、每步两行细节；分支只有两类——拒绝走右侧出口，转发失败回选路重试1请求入口OpenAI / Anthropic / Responses / Geminityped 端点只吃 JSON，multipart 限音频/图片2认证API Key 只存哈希，比对即忘OIDC/JWT 走 JWKS 或 HMAC，默认拒绝3准入模型白名单：名单外的模型一律拒客户端 IP 段限制来源4放行判断13 种输入审查，enforce 拦截 / monitor 只记RPM/TPM 限流 + 预算预检，超了即拒5选路平滑加权轮询 / 一致性哈希 / 故障转移成本最低 / 延迟最低 / 最闲优先 + 探活冷却6协议转换入口格式 → 内部 ChatFormat→ 上游方言，流式边收边转7转发上游凭证由网关注入，调用方不见密钥流式 SSE / 非流式8响应处理输出审查（与输入同一套 13 种）PII 就地打码 · usage 解析归一9记账回传access log · 指标 · 用量事件按 API Key / 成员 / 团队归属拒绝与错误出口状态码与错误体按客户端协议归一，三种信封都覆盖拒绝也打日志与指标，能定位到是哪一步拒的常见出口401/403 认证与 ACL400 参数 · 422 内容过滤429 限流/预算503 无可用上游/过载401/403/503403422/429503 无可用上游转发失败先冷却，再回选路换一台主链之外只有两类分支：拒绝（右）与重试（回选路）——没有隐藏路径
 
  图 3｜完整走向：主链九步，拒绝走右侧出口，转发失败回选路重试
+
+故障定位：对应九步的速查表
+
+请求失败时先看错误信封的 error.type / error.code（已按客户端协议归一，OpenAI / Anthropic / Gemini 三种信封都能带上），再按这张表定位是哪一步拒的：
+
+环节
+典型拒绝 / 错误
+怎么定位
+
+① 请求入口 |
+413 request_too_large；客户端断连 |
+aisix_proxy_request_body_limit_rejections_total；access log error_kind=client_disconnected |
+
+② 认证 |
+401（缺凭证 / Key 失效禁用过期 / JWT 无效）、403（claim 拒绝）、503（JWKS 拿不到） |
+aisix_auth_decisions_total{reason}——reason 字典直接说明原因 |
+
+③ 准入 |
+404 model_not_found；403 model_access_forbidden / ip_restricted |
+IP 拒绝有专属日志（client IP not in model allowed_cidrs）；模型解析失败看 error_class=model_not_found |
+
+④ 放行判断 |
+422 content_filter（审查拦截）；429 rate_limit_exceeded / budget_exceeded（带 Retry-After）；503 budget_unverified |
+审查：日志 guardrail blocked request / response（guardrail_hook 区分输入输出）、aisix_guardrail_blocks_total；限流：aisix_ratelimit_rejections_total{policy_*}；预算：无专属日志，看 aisix_budget_* 与错误体 spent / remaining / reset_seconds |
+
+⑤ 选路 |
+503 all_candidates_unavailable / semantic_routing_failed、403 route_forbidden |
+候选排除清单日志（按 target + 原因）；aisix_routing_fallbacks* 与冷却计数（含原因字典） |
+
+⑥ 协议转换 |
+400 invalid_request |
+error_class=invalid_request_error；span 属性 aisix.operation / aisix.client_type |
+
+⑦ 转发上游 |
+502 / 504 / 503（按上游状态转译） |
+error_class（timeout / upstream_status / transport…）+ error_source=upstream；attempt 日志带 target_model / retryable / fallback_on_statuses |
+
+⑧ 响应处理 |
+422（输出审查）；stream_aborted；usage 解析失败不改状态码但丢归因 |
+TTFT 直方图 aisix_llm_time_to_first_token_seconds；日志 "upstream body parse failed; no usage counts to attribute" |
+
+⑨ 记账回传 |
+不拒绝请求；丢事件表现为 drops |
+aisix_usage_event_drops_total{reason}；UsageEvent 字段（request_id / attempt_kind / error_class…） |
+
+一句话：认证看 aisix_auth_decisions_total 的 reason、限流看 rejections 的 policy 标签、审查看 blocks 与用量事件的 guardrail_blocked，其余步骤用 error_class + error_source（upstream / aisix）反推。拒绝也全部进 access log 与用量事件，request_id 贯穿全链。
 
 四、能力清单：九大能力域
 
@@ -271,7 +319,7 @@ B. 性能与运行时安全（15%）
 
 - 仓库里有压测脚本与 PGO 训练流程
 
-这块必须说清一个边界：这里的合格线是"能拿出面向 AI 场景的压测结果"。仓库里有压测资产，但公开仓库没有可引用的压测报告——属于"能自证，但得自己跑"，不能从源码直接判满分。
+这块必须说清一个边界：这里的合格线是"能拿出面向 AI 场景的压测结果"。仓库里有压测资产，但公开仓库没有可引用的压测报告——而且那套资产是纯转发基线（固定转发 body 打 mock 上游，不带审查 / 缓存 / 用量统计），治理能力叠加后的衰减没有任何官方数字，属于"能自证，但得自己跑"，不能从源码直接判满分。
 
 按《CPU 饱和故障复盘》和《一次升级两个独立缺陷》提炼，上生产前至少跑这五项：
 
@@ -309,88 +357,11 @@ C. 路由与负载均衡（12%）
 
 - Ensemble：并发打多个模型，用一个 judge 模型合成，可要求最少几个成功（标注为实验特性）
 
+- 两个"实验特性"的账：语义路由在请求路径上同步算向量（每请求约一次 embedding 调用）或跑一次分类模型；Ensemble 是每请求 N+1 次上游调用（N 个成员并发 + 1 次 judge 合成，权重字段暂不生效）。延迟与上游成本成倍增加，只适合小流量试点
+
 对照这类网关的高要求：按 body 字段做条件路由（带图片走多模态、长 prompt 走大上下文）没有独立的表达式引擎——语义路由是它的替代方案（按语义分，不按字段分）。按 429 / 5xx / 超时分别配 fallback 也不是按状态码独立可配，而是由重试预算 + 冷却 + 错误分类共同决定。
 
-D. 请求改写与协议适配（12%）——AISIX 最厚的一块
-
-对应问题：我用 Claude 的 SDK，后端想换成国产模型；或者我用 OpenAI SDK，后端想跑 Bedrock——字段、思考块、工具调用、用量口径全都对不上，谁来翻译？
-
-能力：
-
-- 五家原生适配器，不是"一个通用改名器"：OpenAI 兼容（涵盖 vLLM / Ollama / DeepSeek 等一切兼容厂商）、Anthropic、Bedrock（含 SigV4 签名与 Converse 协议）、Vertex（进程内拿 GCP 凭证）、Azure OpenAI（按 deployment 定址）
-
-- 入口 × 上游是全矩阵，不是单向的：OpenAI 入口能打任意上游；Anthropic /v1/messages 入口对任意上游双向翻译；/v1/responses 入口跨厂商（Codex CLI 指向非 OpenAI 模型就靠它）；还有 Gemini 原生入口
-
-- 工具调用互译（含老式 functions 字段）、思考块跨协议保留、多模态内容按目标协议摆放
-
-- 用量两套口径在客户端边界转换，网关内部保留上游原形
-
-- 错误码跨协议归一、模型名别名映射、字段顺序保持（"转发即回传"，不丢 logprobs、refusal 这类字段）
-
- 窄屏可左右滑动看完整图。
-
- D · 入口 × 上游全矩阵
- 矩阵图：列是四类入口（OpenAI 兼容 chat/completions、Anthropic /v1/messages、Responses /v1/responses、Gemini /v1beta/models），行是五类上游（OpenAI 兼容、Anthropic、Bedrock、Vertex、Azure OpenAI），20 个格子全部打勾，表示任意入口都能打任意上游；下方四个方框是每对组合都要做对的四件事：工具调用互译、思考块跨协议保留、多模态按目标槽位摆放、用量与错误码归一；底部注明 492 个端到端场景文件逐对验证。
-
- D · 请求改写与协议适配：入口 × 上游是全矩阵四类入口 × 五类上游共 20 种组合：先归一到内部 ChatFormat，再按目标协议编码上游 \ 入口OpenAI 兼容/chat/completionsAnthropic/v1/messagesResponses/v1/responsesGemini/v1beta/modelsOpenAI 兼容（vLLM 等）✓✓✓✓Anthropic✓✓✓✓Bedrock（Converse）✓✓✓✓Vertex（GCP）✓✓✓✓Azure OpenAI✓✓✓✓每一对组合都要把这四件事做对工具调用互译 · 老字段兼容思考块跨协议保留多模态按目标槽位摆放用量与错误码归一492 个端到端场景文件逐对验证；字段顺序保持，转发即回传
-
- 图 4｜D 节的入口 × 上游全矩阵：四类入口 × 五类上游共 20 种组合，都能配对
-
-为什么说它最厚：这类网关最容易出错的四条（注入分兜底、字段顺序、多厂商互转、错误码与流式与工具调用与用量正确转换）在源码层有明确、成文的规则约束，而且有 492 个端到端场景文件背书。这是 AISIX 相对普通 API 网关差异最大的地方。
-
-按《APISIX 协议转换插件实战》给的四类必测场景逐项核对：
-
-必测场景
-结论
-怎么验证的
-
-流式（SSE 双向转换、chunk 顺序、用量尾帧） |
-✅ 覆盖 |
-SSE 编码器 + 492 个 e2e 场景 |
-
-思考块（reasoning / thinking 跨协议保留） |
-✅ 覆盖 |
-有独立的信封封装与逆向解析 |
-
-工具调用（tools / tool_choice / tool_result 双向 + 老字段） |
-✅ 覆盖 |
-独立的工具调用互译模块 |
-
-多模态（图片/音频/文件跨协议摆放） |
-✅ 覆盖 |
-按目标协议定义的槽位摆放，不按模型名硬编码 |
-
-结论：那篇文章列的转换风险点，AISIX 在源码里都有对应实现和测试。真正需要现场验证的是"同一套转换在你们实际用的模型版本上是否正确"，而不是能力有没有。
-
-E. 流量治理与成本（13%）
-
-对应问题：谁超用了？这个月花了多少钱？哪些请求该拦下来？
-
-能力：
-
-- 7 个限流维度：每秒 / 每分 / 每时 / 每天的请求数、每分 / 每天的 token 数、并发数；固定窗与滑动窗
-
-- 多层叠加取最严：预算预检 → 按 API Key → 按模型 → 按 MCP 服务 → 按策略（带条件树和分组维度）
-
-- 策略可按 Key / 模型 / 团队 / 成员挂，条件维度含模型名、厂商、各类标签
-
-- 时段限流：工作日 + 时间窗，运行时自动切换
-
-- 后端可选进程内（快、但多副本各算各的）或 Redis（单机 / 集群 / 哨兵，多副本共享）
-
-- 预算：8 种作用域、日/周/季/月周期、超限返回 429、可按标签设预算
-
-- 成本：有价格表资源，可按"成本最低"选路，每笔用量能归因到调用方
-
-- 缓存：精确匹配缓存（内存或 Redis）+ 语义缓存（向量相似度），还有命中省了多少钱的遥测
-
-- Anthropic 自动 prompt 缓存：自动注入缓存断点，调用方无感
-
-三条边界：
-
-- 缓存只走非流式路径——流式请求在查缓存之前就分流走了，享受不到。权限隔离、时效、审计这些倒是有。
-
-- 预算的数来自控制面推送，网关只负责"调…
+D. 请求改写与协…
 
 ### 讲明白 HTTP/1.1、HTTP/2 与 HTTP/3：队头阻塞的三次手术
 
