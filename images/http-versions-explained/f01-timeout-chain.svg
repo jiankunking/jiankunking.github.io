@@ -1,4 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="720" height="330" viewBox="0 0 720 330">
+<svg xmlns="http://www.w3.org/2000/svg" width="720" height="344" viewBox="0 0 720 344" role="img" aria-labelledby="timeout-chain-title timeout-chain-desc">
+  <title id="timeout-chain-title">两段连接各自设置空闲超时，复用端先淘汰</title>
+  <desc id="timeout-chain-desc">客户端到代理、代理到上游分别配置，让连接池在对端关闭前淘汰空闲连接。</desc>
   <style>
     text{font-family:"PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;fill:#333}
     .h{font-size:15px;font-weight:600;fill:#111}
@@ -9,8 +11,8 @@
     .ok{font-size:12px;fill:#2ea169}
     .tiny{font-size:11px;fill:#fff}
   </style>
-  <rect width="720" height="330" fill="#ffffff"/>
-  <text class="h" x="20" y="26">图 1 · 超时要摆对：每条连接上，复用端先淘汰（两段连接各摆各的）</text>
+  <rect width="720" height="344" fill="#ffffff"/>
+  <text class="h" x="20" y="26">图 1 · 两段连接各自设置空闲超时，复用端先淘汰</text>
 
   <!-- 连接 A：客户端 ⇄ LB -->
   <text class="s" x="30" y="56">连接 A：客户端 ⇄ LB / 代理 —— 一条连接一套超时，复用端先动手</text>
@@ -21,7 +23,7 @@
   <path d="M256,85 L292,85" stroke="#2ea169" stroke-width="2" marker-end="url(#ar4)"/>
 
   <rect x="298" y="64" width="220" height="42" rx="8" fill="#e0ecff" stroke="#5b8ff9"/>
-  <text class="ft" x="408" y="82" text-anchor="middle">LB 空闲超时（可能先静默关）</text>
+  <text class="ft" x="408" y="82" text-anchor="middle">LB 空闲超时</text>
   <text class="ft" x="408" y="100" text-anchor="middle">≥ 60s</text>
   <text class="ft" x="536" y="90">复用端 idle</text>
   <text class="ft" x="536" y="106">要短于对端 idle</text>
@@ -41,15 +43,16 @@
   <text class="ft" x="536" y="182">另算，见下框</text>
 
   <!-- 顺序摆反的事故 -->
-  <rect x="30" y="192" width="660" height="80" rx="8" fill="#fdeaea" stroke="#d32f2f"/>
-  <text class="warn" x="46" y="216">顺序摆反的事故（LB 空闲 30s，比池 idle 60s 短）—— 低流量才炸：</text>
-  <text class="ft" x="46" y="238">t=0 请求完成、连接归池 → t=30s LB 先关（客户端不知情，池里仍标"可用"）→ t=45s 新请求复用这条"活连接"</text>
-  <text class="ft" x="46" y="258">→ 对端回 RST / EOF，经过代理表现为 502。池自己 60s 才淘汰：冲突窗口 30~60s，持续打满的压测碰不到它</text>
+  <rect x="30" y="192" width="660" height="92" rx="8" fill="#fdeaea" stroke="#d32f2f"/>
+  <text class="warn" x="46" y="214">顺序摆反：对端 30 秒先关，连接池 60 秒才淘汰</text>
+  <text class="ft" x="46" y="234">0s 连接归池 → 30s 对端关闭、连接池未发现 → 45s 复用失败</text>
+  <text class="ft" x="46" y="254">连接 A 失效：客户端可能直接收到 EOF 或连接重置。</text>
+  <text class="ft" x="46" y="274">连接 B 失效：代理可能向客户端返回 502。</text>
 
   <!-- 另一个深坑 -->
-  <rect x="30" y="280" width="660" height="46" rx="8" fill="#fff3dd" stroke="#f5a623"/>
-  <text class="warn" x="46" y="300">更深的坑：缓冲区有未确认数据时走重传而非 keepalive，tcp_retries2 默认 15 的假想超时 924.6s 还只是下界</text>
-  <text class="ft" x="46" y="320">解：按故障发现目标调 tcp_retries2 + 应用层心跳不能省（协议层心跳 ≠ 应用层探活）</text>
+  <rect x="30" y="292" width="660" height="46" rx="8" fill="#fff3dd" stroke="#f5a623"/>
+  <text class="warn" x="46" y="312">另一种故障：有未确认数据时走 TCP 重传，不靠 TCP keepalive 探测。</text>
+  <text class="ft" x="46" y="330">先给请求设 deadline；长连接需要验证应用是否可用时，再加应用层心跳。</text>
 
   <defs>
     <marker id="ar4" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto">
