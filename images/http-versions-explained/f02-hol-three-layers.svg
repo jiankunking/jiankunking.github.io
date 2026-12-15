@@ -1,6 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="720" height="360" viewBox="0 0 720 360" role="img" aria-labelledby="hol-layers-title hol-layers-desc">
-  <title id="hol-layers-title">两种队头阻塞：响应顺序与传输顺序</title>
-  <desc id="hol-layers-desc">HTTP/2 解除响应顺序限制，但仍依赖 TCP 按序交付；HTTP/3 改由 QUIC 在单条流内按序交付。</desc>
+<svg xmlns="http://www.w3.org/2000/svg" width="720" height="360" viewBox="0 0 720 360">
   <style>
     text{font-family:"PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;fill:#333}
     .h{font-size:15px;font-weight:600;fill:#111}
@@ -11,7 +9,7 @@
     .ok{font-size:12px;fill:#2ea169}
   </style>
   <rect width="720" height="360" fill="#ffffff"/>
-  <text class="h" x="20" y="26">图 2 · 两种队头阻塞：响应顺序与传输顺序</text>
+  <text class="h" x="20" y="26">图 2 · 两层队头阻塞 + TLS 放大镜：每一代治哪一层，一图看全</text>
 
   <!-- 表头 -->
   <rect x="30" y="48" width="140" height="34" fill="#eef0f3" stroke="#c0c8d0"/>
@@ -28,26 +26,28 @@
   <text class="lab" x="100" y="108" text-anchor="middle">第 1 层</text>
   <text class="lab" x="100" y="128" text-anchor="middle">HTTP 层排队</text>
   <rect x="170" y="82" width="180" height="60" fill="#fdeaea" stroke="#d32f2f"/>
-  <text class="warn" x="260" y="108" text-anchor="middle">响应按请求顺序返回</text>
-  <text class="warn" x="260" y="128" text-anchor="middle">后序响应等前序响应</text>
+  <text class="warn" x="260" y="108" text-anchor="middle">✗ 有（一连接一请求）</text>
+  <text class="warn" x="260" y="128" text-anchor="middle">req2 干等 resp1</text>
   <rect x="350" y="82" width="180" height="60" fill="#d7f5e6" stroke="#2ea169"/>
-  <text class="ok" x="440" y="118" text-anchor="middle">响应可交错发送</text>
+  <text class="ok" x="440" y="108" text-anchor="middle">✓ 治好（多路复用）</text>
+  <text class="ok" x="440" y="128" text-anchor="middle">应用层队伍撤了</text>
   <rect x="530" y="82" width="160" height="60" fill="#d7f5e6" stroke="#2ea169"/>
-  <text class="ok" x="610" y="118" text-anchor="middle">响应可交错发送</text>
+  <text class="ok" x="610" y="108" text-anchor="middle">✓ 治好</text>
+  <text class="ok" x="610" y="128" text-anchor="middle">（QUIC 流独立）</text>
 
   <!-- TCP 层 -->
   <rect x="30" y="142" width="140" height="60" fill="#fafbfc" stroke="#c0c8d0"/>
   <text class="lab" x="100" y="168" text-anchor="middle">第 2 层</text>
-  <text class="lab" x="100" y="188" text-anchor="middle">传输层按序交付</text>
+  <text class="lab" x="100" y="188" text-anchor="middle">TCP 按序交付</text>
   <rect x="170" y="142" width="180" height="60" fill="#fdeaea" stroke="#d32f2f"/>
-  <text class="warn" x="260" y="168" text-anchor="middle">每条 TCP 连接按序</text>
-  <text class="warn" x="260" y="188" text-anchor="middle">缺口不直接卡住其他连接</text>
+  <text class="warn" x="260" y="168" text-anchor="middle">✗ 有（6 连接摊薄）</text>
+  <text class="warn" x="260" y="188" text-anchor="middle">坏一条只堵一条</text>
   <rect x="350" y="142" width="180" height="60" fill="#fdeaea" stroke="#d32f2f"/>
-  <text class="warn" x="440" y="168" text-anchor="middle">共享 TCP 连接按序</text>
-  <text class="warn" x="440" y="188" text-anchor="middle">字节缺口可波及多条流</text>
+  <text class="warn" x="440" y="168" text-anchor="middle">✗ 有！队伍挪到这里</text>
+  <text class="warn" x="440" y="188" text-anchor="middle">丢 1 包，缺口后的流全卡</text>
   <rect x="530" y="142" width="160" height="60" fill="#d7f5e6" stroke="#2ea169"/>
-  <text class="ok" x="610" y="168" text-anchor="middle">QUIC 按流交付</text>
-  <text class="ok" x="610" y="188" text-anchor="middle">流内缺口仍要等</text>
+  <text class="ok" x="610" y="168" text-anchor="middle">✓ 治好</text>
+  <text class="ok" x="610" y="188" text-anchor="middle">每流独立记账</text>
 
   <!-- TLS：放大镜，不是独立一层 -->
   <rect x="30" y="202" width="140" height="60" fill="#fafbfc" stroke="#c0c8d0"/>
@@ -55,16 +55,16 @@
   <text class="lab" x="100" y="248" text-anchor="middle">TLS 记录层</text>
   <rect x="170" y="202" width="180" height="60" fill="#fff3dd" stroke="#f5a623"/>
   <text class="lab" x="260" y="228" text-anchor="middle">△ 记录凑齐才能解密</text>
-  <text class="lab" x="260" y="248" text-anchor="middle">等待由 TCP 缺口触发</text>
+  <text class="lab" x="260" y="248" text-anchor="middle">但字节被 TCP 卡住，非独立一层</text>
   <rect x="350" y="202" width="180" height="60" fill="#fff3dd" stroke="#f5a623"/>
-  <text class="lab" x="440" y="228" text-anchor="middle">△ 记录凑齐才能解密</text>
-  <text class="lab" x="440" y="248" text-anchor="middle">等待由 TCP 缺口触发</text>
+  <text class="lab" x="440" y="228" text-anchor="middle">△ 同一缺口的放大镜</text>
+  <text class="lab" x="440" y="248" text-anchor="middle">与 TCP 层同源</text>
   <rect x="530" y="202" width="160" height="60" fill="#d7f5e6" stroke="#2ea169"/>
   <text class="lab" x="610" y="228" text-anchor="middle">✓ 不适用</text>
   <text class="lab" x="610" y="248" text-anchor="middle">（QUIC 逐包独立加密）</text>
 
   <!-- 底注 -->
   <rect x="30" y="286" width="660" height="52" rx="8" fill="#fafbfc" stroke="#c0c8d0"/>
-  <text class="ft" x="46" y="308">HTTP/3 没有 TCP 式跨流等待；多个流仍可能因同一个 QUIC 包丢失而同时缺数据。</text>
-  <text class="ft" x="46" y="328">QPACK 的动态表也可能引入请求之间的等待，属于头部压缩依赖。</text>
+  <text class="ft" x="46" y="308">读法：HTTP/2 只治了第 1 层，全部流又在 TCP 层排成一队（第 2 层）；HTTP/3 换 QUIC 后第 2 层才消。TLS 那行是放大镜不是第三层——</text>
+  <text class="ft" x="46" y="328">机房丢包少，第 2 层病不发作，2 够用；移动网高丢包时，第 2 层天天发作，2 可能反而比 1.1 慢</text>
 </svg>
