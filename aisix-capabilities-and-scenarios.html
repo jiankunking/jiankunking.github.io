@@ -1,0 +1,1714 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+<meta name="viewport" content="width=device-width">
+<meta name="theme-color" content="#222"><meta name="generator" content="Hexo 8.1.2">
+  <link rel="preload" href="/css/main.css" as="style">
+
+  <link rel="apple-touch-icon" sizes="180x180" href="/images/apple-touch-icon-next.png">
+  <link rel="icon" type="image/png" sizes="32x32" href="/images/favicon-32x32-next.png">
+  <link rel="icon" type="image/png" sizes="16x16" href="/images/favicon-16x16-next.png">
+  <link rel="mask-icon" href="/images/logo.svg" color="#222">
+
+<link rel="stylesheet" href="/css/main.css">
+
+
+
+<link rel="stylesheet" href="/lib/@fortawesome/fontawesome-free/css/all.min.css">
+  
+
+<script class="next-config" data-name="main" type="application/json">{"hostname":"jiankunking.com","root":"/","images":"/images","scheme":"Mist","darkmode":false,"version":"8.29.1","exturl":false,"sidebar":{"position":"left","width_expanded":320,"width_dual_column":240,"display":"hide","padding":18,"offset":12},"hljswrap":true,"codeblock":{"theme":{"light":"default","dark":"stackoverflow-dark"},"prism":{"light":"prism","dark":"prism-dark"},"copy_button":{"enable":true,"style":"mac","show_result":true},"fold":{"enable":false,"height":500},"language":false},"bookmark":{"enable":false,"color":"#222","save":"auto"},"mediumzoom":false,"lazyload":false,"pangu":false,"comments":{"style":"tabs","active":"giscus","storage":true,"lazyload":true,"nav":null,"activeClass":"giscus"},"stickytabs":false,"motion":{"enable":false,"async":false,"duration":200,"transition":{"menu_item":"fadeInDown","post_block":"fadeIn","post_header":"fadeInDown","post_body":"fadeInDown","coll_header":"fadeInLeft","sidebar":"fadeInUp"}},"i18n":{"placeholder":"搜索...","empty":"没有找到任何搜索结果：${query}","hits_time":"找到 ${hits} 个搜索结果（用时 ${time} 毫秒）","hits":"找到 ${hits} 个搜索结果"},"path":"/search.json","localsearch":{"enable":true,"top_n_per_article":1,"unescape":false,"preload":false}}</script><script src="/js/config.js" defer></script>
+
+    <meta name="description" content="用固定源码版本对比两个 AI 网关：APISIX 的插件优先级链与 AISIX 的内置处理链在架构上差在哪， AISIX 修掉了 APISIX 的哪些具体行为（缓存命中绕过限流与审查、限流开箱只有实例一个维度、失败切换对不上账、 选路没有成本维度），以及开源 AISIX">
+<meta property="og:type" content="article">
+<meta property="og:title" content="AISIX 与 APISIX：架构差异、解决了哪些痛点、还缺什么">
+<meta property="og:url" content="https://jiankunking.com/aisix-capabilities-and-scenarios.html">
+<meta property="og:site_name" content="衣舞晨风（jiankunking）">
+<meta property="og:description" content="用固定源码版本对比两个 AI 网关：APISIX 的插件优先级链与 AISIX 的内置处理链在架构上差在哪， AISIX 修掉了 APISIX 的哪些具体行为（缓存命中绕过限流与审查、限流开箱只有实例一个维度、失败切换对不上账、 选路没有成本维度），以及开源 AISIX">
+<meta property="og:locale" content="zh_CN">
+<meta property="article:published_time" content="2026-12-12T13:21:26.000Z">
+<meta property="article:modified_time" content="2026-12-12T16:00:00.000Z">
+<meta property="article:author" content="衣舞晨风（jiankunking）">
+<meta property="article:tag" content="AI Gateway">
+<meta property="article:tag" content="API7">
+<meta property="article:tag" content="APISIX">
+<meta property="article:tag" content="Gateway">
+<meta property="article:tag" content="LLM">
+<meta property="article:tag" content="源码">
+<meta name="twitter:card" content="summary_large_image">
+
+
+<link rel="canonical" href="https://jiankunking.com/aisix-capabilities-and-scenarios.html">
+
+
+<script class="next-config" data-name="page" type="application/json">{"sidebar":"","isHome":false,"isPost":true,"lang":"zh-CN","comments":true,"permalink":"https://jiankunking.com/aisix-capabilities-and-scenarios.html","path":"aisix-capabilities-and-scenarios.html","title":"AISIX 与 APISIX：架构差异、解决了哪些痛点、还缺什么"}</script>
+
+<script class="next-config" data-name="calendar" type="application/json">""</script>
+<title>AISIX 与 APISIX：架构差异、解决了哪些痛点、还缺什么 | 衣舞晨风（jiankunking）</title>
+  
+    <script async src="https://www.googletagmanager.com/gtag/js?id=G-7603QLL6LM"></script>
+  <script class="next-config" data-name="google_analytics" type="application/json">{"tracking_id":"G-7603QLL6LM","only_pageview":false,"measure_protocol_api_secret":null}</script>
+  <script src="/js/third-party/analytics/google-analytics.js" defer></script>
+
+  <script src="/js/third-party/analytics/baidu-analytics.js" defer></script>
+  <script async src="https://hm.baidu.com/hm.js?3a234fd6ba55e88f18fe2d8e55dd52c5"></script>
+
+
+
+
+
+
+
+  
+  
+<script src="/js/utils.js" defer></script><script src="/js/sidebar.js" defer></script><script src="/js/next-boot.js" defer></script>
+
+  
+  <script src="/lib/hexo-generator-searchdb/dist/search.js" defer></script>
+<script src="/js/site-search.js" defer></script>
+
+
+
+
+  
+
+
+
+  
+  <script async src="https://busuanzi.ibruce.info/busuanzi/2.3/busuanzi.pure.mini.js"></script>
+
+
+
+
+<script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"BlogPosting","@id":"https://jiankunking.com/aisix-capabilities-and-scenarios.html#article","url":"https://jiankunking.com/aisix-capabilities-and-scenarios.html","mainEntityOfPage":{"@type":"WebPage","@id":"https://jiankunking.com/aisix-capabilities-and-scenarios.html"},"headline":"AISIX 与 APISIX：架构差异、解决了哪些痛点、还缺什么","description":"用固定源码版本对比两个 AI 网关：APISIX 的插件优先级链与 AISIX 的内置处理链在架构上差在哪， AISIX 修掉了 APISIX 的哪些具体行为（缓存命中绕过限流与审查、限流开箱只有实例一个维度、失败切换对不上账、 选路没有成本维度），以及开源 AISIX","abstract":"用固定源码版本对比两个 AI 网关：APISIX 的插件优先级链与 AISIX 的内置处理链在架构上差在哪， AISIX 修掉了 APISIX 的哪些具体行为（缓存命中绕过限流与审查、限流开箱只有实例一个维度、失败切换对不上账、 选路没有成本维度），以及开源 AISIX","image":["https://jiankunking.com/images/og-default.png"],"datePublished":"2026-12-12T13:21:26.000Z","dateModified":"2026-12-12T16:00:00.000Z","author":{"@id":"https://jiankunking.com/about/#person"},"publisher":{"@type":"Organization","@id":"https://jiankunking.com/#publisher","name":"衣舞晨风（jiankunking）","logo":{"@type":"ImageObject","url":"https://jiankunking.com/images/avatar/avatar.png"}},"articleSection":"AI","keywords":"AI Gateway, API7, APISIX, Gateway, LLM, 源码","inLanguage":"zh-CN","isPartOf":{"@id":"https://jiankunking.com/#website"},"breadcrumb":{"@id":"https://jiankunking.com/aisix-capabilities-and-scenarios.html#breadcrumb"}},{"@type":"Person","@id":"https://jiankunking.com/about/#person","name":"衣舞晨风","alternateName":["jiankunking","衣舞晨风（jiankunking）"],"url":"https://jiankunking.com/about/","image":"https://jiankunking.com/images/avatar/avatar.png","jobTitle":"后端/架构工程师","description":"13 年后端与架构经验，先后主导 PaaS 平台、多云云原生网关与企业级 AI 网关的架构设计与生产落地，目前聚焦大模型统一接入与流量成本治理。","homeLocation":{"@type":"Place","name":"青岛，中国"},"alumniOf":{"@type":"CollegeOrUniversity","name":"山东财经大学"},"hasOccupation":{"@type":"Occupation","name":"后端与架构工程师","description":"主导 PaaS 平台、多云云原生网关与企业级 AI 网关建设，目前负责大模型统一接入与流量成本治理。"},"sameAs":["https://github.com/jiankunking","https://blog.csdn.net/jiankunking"],"knowsAbout":["AI Gateway","AI Agent Engineering","Elasticsearch","Backend Architecture","Cloud Native","System Reliability"]},{"@type":"BreadcrumbList","@id":"https://jiankunking.com/aisix-capabilities-and-scenarios.html#breadcrumb","itemListElement":[{"@type":"ListItem","position":1,"name":"衣舞晨风（jiankunking）","item":"https://jiankunking.com/"},{"@type":"ListItem","position":2,"name":"AI","item":"https://jiankunking.com/categories/ai/"},{"@type":"ListItem","position":3,"name":"AISIX 与 APISIX：架构差异、解决了哪些痛点、还缺什么","item":"https://jiankunking.com/aisix-capabilities-and-scenarios.html"}]}]}</script><link rel="alternate" type="text/plain" href="/llms.txt" title="LLM content index">
+<link rel="alternate" type="text/plain" href="/llms-full.txt" title="LLM full content index"><link rel="stylesheet" href="/css/design-tokens.css">
+  <noscript>
+    <link rel="stylesheet" href="/css/noscript.css">
+  </noscript>
+<link rel="alternate" href="/atom.xml" title="衣舞晨风（jiankunking）" type="application/atom+xml">
+<meta property="og:image" content="https://jiankunking.com/images/og-default.png">
+<meta property="og:image:alt" content="AISIX 与 APISIX：架构差异、解决了哪些痛点、还缺什么">
+<meta name="twitter:image" content="https://jiankunking.com/images/og-default.png">
+<meta name="twitter:image:alt" content="AISIX 与 APISIX：架构差异、解决了哪些痛点、还缺什么">
+</head>
+
+<body itemscope itemtype="http://schema.org/WebPage">
+<a class="skip-link" href="#main">跳到主内容</a>
+  <div class="headband"></div>
+
+  <main id="main" class="main">
+    <div class="column">
+      <header class="header" itemscope itemtype="http://schema.org/WPHeader">
+<div class="site-brand-container">
+  <div class="site-nav-toggle">
+    <button type="button" class="toggle" aria-label="切换导航栏" aria-controls="site-nav" aria-expanded="false">
+      <span class="toggle-line"></span><span class="toggle-line"></span><span class="toggle-line"></span>
+    </button>
+  </div>
+  <div class="site-meta">
+    
+    <a href="/" class="brand" rel="start" aria-label="衣舞晨风（jiankunking）">
+      <i class="logo-line" aria-hidden="true"></i>
+      <p class="site-title">
+        <span class="site-title-name">衣舞晨风</span>
+        <span class="site-title-handle">jiankunking</span>
+      </p>
+      <i class="logo-line" aria-hidden="true"></i>
+    </a>
+    <p class="site-subtitle" itemprop="description">AI 网关与后端稳定性实践</p>
+    
+  </div>
+  
+    <div class="site-nav-right">
+      <button type="button" class="toggle popup-trigger" aria-label="搜索" aria-haspopup="dialog" aria-controls="site-search">
+        <i class="fa fa-search fa-fw fa-lg" aria-hidden="true"></i>
+      </button>
+    </div>
+  
+</div>
+
+
+
+
+<nav class="site-nav" id="site-nav">
+  <ul class="main-menu menu">
+    <li class="menu-item menu-item-首页"><a href="/" rel="section"><i class="fa-solid fa-home fa-fw"></i>首页</a></li>
+    <li class="menu-item menu-item-专题"><a href="/topics/" rel="section"><i class="fa-solid fa-compass fa-fw"></i>专题</a></li>
+    <li class="menu-item menu-item-归档"><a href="/archives/" rel="section"><i class="fa-solid fa-box-archive fa-fw"></i>归档</a></li>
+    <li class="menu-item menu-item-读书"><a href="/books/" rel="section"><i class="fa-solid fa-book-open fa-fw"></i>读书</a></li>
+    <li class="menu-item menu-item-英文"><a href="/en/" rel="section"><i class="fa-solid fa-language fa-fw"></i>英文</a></li>
+    <li class="menu-item menu-item-友链"><a href="/links/" rel="section"><i class="fa-solid fa-link fa-fw"></i>友链</a></li>
+    <li class="menu-item menu-item-关于"><a href="/about/" rel="section"><i class="fa-solid fa-user fa-fw"></i>关于</a></li>
+    <li class="menu-item menu-item-分类"><a href="/categories/" rel="section"><i class="fa-solid fa-folder fa-fw"></i>分类</a></li>
+    <li class="menu-item menu-item-标签"><a href="/tags/" rel="section"><i class="fa-solid fa-tags fa-fw"></i>标签</a></li>
+    
+    
+      <li class="menu-item menu-item-search">
+        <button type="button" class="popup-trigger" aria-haspopup="dialog" aria-controls="site-search"><i class="fa fa-search fa-fw" aria-hidden="true"></i>搜索
+        </button>
+      </li>
+    
+  </ul>
+</nav>
+
+
+
+
+
+</header>
+        
+  
+  <aside class="sidebar">
+
+    <div class="sidebar-inner sidebar-nav-active sidebar-toc-active">
+      <ul class="sidebar-nav">
+        <li class="sidebar-nav-toc">
+          文章目录
+        </li>
+        <li class="sidebar-nav-overview">
+          站点概览
+        </li>
+      </ul>
+
+      <div class="sidebar-panel-container">
+        <!--noindex-->
+        <div class="post-toc-wrap sidebar-panel">
+            <div class="post-toc animated"><ol class="nav"><li class="nav-item nav-level-2"><a class="nav-link" href="#%E4%B8%80%E3%80%81%E6%9E%B6%E6%9E%84%E5%B7%AE%E5%BC%82"><span class="nav-number">1.</span> <span class="nav-text">一、架构差异</span></a><ol class="nav-child"><li class="nav-item nav-level-3"><a class="nav-link" href="#1-1-%E4%B8%80%E4%B8%AA%E8%AF%B7%E6%B1%82%E6%80%8E%E4%B9%88%E8%A2%AB%E6%8B%86%E5%BC%80"><span class="nav-number">1.1.</span> <span class="nav-text">1.1 一个请求怎么被拆开</span></a></li><li class="nav-item nav-level-3"><a class="nav-link" href="#1-2-%E9%85%8D%E7%BD%AE%E9%95%BF%E4%BB%80%E4%B9%88%E6%A0%B7"><span class="nav-number">1.2.</span> <span class="nav-text">1.2 配置长什么样</span></a></li><li class="nav-item nav-level-3"><a class="nav-link" href="#1-3-%E9%85%8D%E7%BD%AE%E6%80%8E%E4%B9%88%E7%94%9F%E6%95%88"><span class="nav-number">1.3.</span> <span class="nav-text">1.3 配置怎么生效</span></a></li><li class="nav-item nav-level-3"><a class="nav-link" href="#1-4-%E6%89%A7%E8%A1%8C%E6%A8%A1%E5%9E%8B%EF%BC%9A%E5%A4%9A%E8%BF%9B%E7%A8%8B%E5%85%B1%E4%BA%AB%E5%86%85%E5%AD%98-vs-%E5%8D%95%E8%BF%9B%E7%A8%8B%E5%A4%9A%E7%BA%BF%E7%A8%8B"><span class="nav-number">1.4.</span> <span class="nav-text">1.4 执行模型：多进程共享内存 vs 单进程多线程</span></a></li><li class="nav-item nav-level-3"><a class="nav-link" href="#1-5-%E6%95%85%E9%9A%9C%E6%A1%88%E4%BE%8B%E5%AF%B9%E7%85%A7%EF%BC%9A%E6%B5%81%E5%BC%8F%E5%88%B7%E6%96%B0%E4%B8%8E%E6%8C%87%E6%A0%87%E7%BB%B4%E6%8A%A4"><span class="nav-number">1.5.</span> <span class="nav-text">1.5 故障案例对照：流式刷新与指标维护</span></a></li><li class="nav-item nav-level-3"><a class="nav-link" href="#1-6-%E8%BF%90%E8%A1%8C%E6%97%B6%E5%A4%8D%E7%9B%98%E5%AF%B9%E7%85%A7%EF%BC%9A%E5%8F%96%E6%B6%88%E3%80%81%E8%B0%83%E5%BA%A6%E3%80%81%E7%BC%96%E8%A7%A3%E7%A0%81%E4%B8%8E%E8%83%8C%E5%8E%8B"><span class="nav-number">1.6.</span> <span class="nav-text">1.6 运行时复盘对照：取消、调度、编解码与背压</span></a></li></ol></li><li class="nav-item nav-level-2"><a class="nav-link" href="#%E4%BA%8C%E3%80%81AISIX-%E8%A7%A3%E5%86%B3%E4%BA%86-APISIX-%E7%9A%84%E5%93%AA%E4%BA%9B%E7%97%9B%E7%82%B9"><span class="nav-number">2.</span> <span class="nav-text">二、AISIX 解决了 APISIX 的哪些痛点</span></a><ol class="nav-child"><li class="nav-item nav-level-3"><a class="nav-link" href="#2-1-%E7%BC%93%E5%AD%98%E5%91%BD%E4%B8%AD%E7%BB%95%E8%BF%87%E9%99%90%E6%B5%81%EF%BC%8C%E4%B9%9F%E7%BB%95%E8%BF%87%E5%93%8D%E5%BA%94%E5%AE%A1%E6%9F%A5"><span class="nav-number">2.1.</span> <span class="nav-text">2.1 缓存命中绕过限流，也绕过响应审查</span></a></li><li class="nav-item nav-level-3"><a class="nav-link" href="#2-2-%E9%99%90%E6%B5%81%E5%BC%80%E7%AE%B1%E5%8F%AA%E6%9C%89%E4%B8%80%E4%B8%AA%E7%BB%B4%E5%BA%A6%EF%BC%9A%E5%AE%9E%E4%BE%8B"><span class="nav-number">2.2.</span> <span class="nav-text">2.2 限流开箱只有一个维度：实例</span></a></li><li class="nav-item nav-level-3"><a class="nav-link" href="#2-3-%E5%A4%B1%E8%B4%A5%E5%88%87%E6%8D%A2%E4%B9%8B%E5%90%8E%E8%B4%A6%E5%AF%B9%E4%B8%8D%E4%B8%8A"><span class="nav-number">2.3.</span> <span class="nav-text">2.3 失败切换之后账对不上</span></a></li><li class="nav-item nav-level-3"><a class="nav-link" href="#2-4-%E9%80%89%E8%B7%AF%E6%B2%A1%E6%9C%89%E6%88%90%E6%9C%AC%E5%92%8C%E5%BB%B6%E8%BF%9F%E7%BB%B4%E5%BA%A6"><span class="nav-number">2.4.</span> <span class="nav-text">2.4 选路没有成本和延迟维度</span></a></li><li class="nav-item nav-level-3"><a class="nav-link" href="#2-5-%E6%B2%A1%E6%9C%89%E8%8A%B1%E8%B4%B9%E6%A6%82%E5%BF%B5%EF%BC%88%E5%95%86%E4%B8%9A%E7%89%88%E6%89%8D%E8%A1%A5%E9%BD%90%EF%BC%89"><span class="nav-number">2.5.</span> <span class="nav-text">2.5 没有花费概念（商业版才补齐）</span></a></li><li class="nav-item nav-level-3"><a class="nav-link" href="#2-6-%E5%AE%A1%E6%9F%A5%E6%98%AF%E5%87%A0%E4%B8%AA%E5%90%84%E7%AE%A1%E5%90%84%E7%9A%84%E6%8F%92%E4%BB%B6"><span class="nav-number">2.6.</span> <span class="nav-text">2.6 审查是几个各管各的插件</span></a></li><li class="nav-item nav-level-3"><a class="nav-link" href="#2-7-%E6%8D%A2%E4%B8%8A%E6%B8%B8%E5%AF%86%E9%92%A5%E8%A6%81%E5%8A%A8%E6%8F%92%E4%BB%B6%E9%85%8D%E7%BD%AE"><span class="nav-number">2.7.</span> <span class="nav-text">2.7 换上游密钥要动插件配置</span></a></li></ol></li><li class="nav-item nav-level-2"><a class="nav-link" href="#%E4%B8%89%E3%80%81%E5%BC%80%E6%BA%90-AISIX-%E8%BF%98%E4%B8%8D%E5%AE%8C%E5%A4%87%E7%9A%84%E8%83%BD%E5%8A%9B%E7%82%B9"><span class="nav-number">3.</span> <span class="nav-text">三、开源 AISIX 还不完备的能力点</span></a></li><li class="nav-item nav-level-2"><a class="nav-link" href="#%E5%9B%9B%E3%80%81%E9%80%89%E5%9E%8B%E4%B8%8E%E8%BF%81%E7%A7%BB%E6%A0%B8%E5%AF%B9"><span class="nav-number">4.</span> <span class="nav-text">四、选型与迁移核对</span></a></li></ol></div>
+        </div>
+        <!--/noindex-->
+
+        <div class="site-overview-wrap sidebar-panel">
+          <div class="site-author animated" itemprop="author" itemscope itemtype="http://schema.org/Person">
+    <img class="site-author-image" itemprop="image" alt="衣舞晨风（jiankunking）"
+      src="/images/avatar/avatar-192.webp" decoding="async" width="96" height="96">
+  <p class="site-author-name" itemprop="name">衣舞晨风（jiankunking）</p>
+  <div class="site-description" itemprop="description">衣舞晨风（jiankunking）的工程实践博客，记录 AI 网关、APISIX / API7、Elasticsearch 和 Go 系统中的真实故障、架构取舍与性能优化，分享源码、实验和监控支撑的排查过程。</div>
+</div>
+<div class="site-state-wrap animated">
+  <nav class="site-state">
+      <div class="site-state-item site-state-posts">
+        <a href="/archives/">
+          <span class="site-state-item-count">184</span>
+          <span class="site-state-item-name">日志</span>
+        </a>
+      </div>
+      <div class="site-state-item site-state-categories">
+          <a href="/categories/">
+        <span class="site-state-item-count">32</span>
+        <span class="site-state-item-name">分类</span></a>
+      </div>
+      <div class="site-state-item site-state-tags">
+          <a href="/tags/">
+        <span class="site-state-item-count">194</span>
+        <span class="site-state-item-name">标签</span></a>
+      </div>
+  </nav>
+</div>
+  <div class="links-of-author animated">
+      <span class="links-of-author-item">
+        <a href="https://github.com/jiankunking" title="GitHub → https:&#x2F;&#x2F;github.com&#x2F;jiankunking" rel="noopener me" target="_blank"><i class="fab fa-github fa-fw"></i>GitHub</a>
+      </span>
+      <span class="links-of-author-item">
+        <a href="https://blog.csdn.net/jiankunking" title="CSDN → https:&#x2F;&#x2F;blog.csdn.net&#x2F;jiankunking" rel="noopener me" target="_blank"><i class="fab fa-stack-overflow fa-fw"></i>CSDN</a>
+      </span>
+  </div>
+  <div class="cc-license animated" itemprop="license">
+    <a href="https://creativecommons.org/licenses/by-nc-nd/4.0/deed.zh" class="cc-opacity" rel="noopener" target="_blank"><img src="/lib/@creativecommons/vocabulary/assets/license_badges/small/by_nc_nd.svg" alt="Creative Commons" loading="lazy" decoding="async" width="80" height="15"></a>
+  </div>
+
+        </div>
+      </div>
+    </div>
+
+    
+    <div class="sidebar-inner sidebar-blogroll">
+      <div class="links-of-blogroll animated">
+        <div class="links-of-blogroll-title"><i class="fa fa-link fa-fw"></i>
+          链接
+        </div>
+        <ul class="links-of-blogroll-list">
+            <li class="links-of-blogroll-item">
+              <a href="https://blog.csdn.net/jiankunking" title="https:&#x2F;&#x2F;blog.csdn.net&#x2F;jiankunking" rel="noopener" target="_blank">CSDN博客</a>
+            </li>
+        </ul>
+      </div>
+    </div>
+  </aside>
+
+
+    </div>
+
+    <div class="main-inner post posts-expand">
+
+
+  
+
+
+<div class="post-block">
+  
+  
+
+  <article itemscope itemtype="http://schema.org/Article" class="post-content" lang="zh-CN">
+    <link itemprop="mainEntityOfPage" href="https://jiankunking.com/aisix-capabilities-and-scenarios.html">
+
+    <span hidden itemprop="author" itemscope itemtype="http://schema.org/Person">
+      <meta itemprop="image" content="/images/avatar/avatar-192.webp">
+      <meta itemprop="name" content="衣舞晨风（jiankunking）">
+    </span>
+
+    <span hidden itemprop="publisher" itemscope itemtype="http://schema.org/Organization">
+      <meta itemprop="name" content="衣舞晨风（jiankunking）">
+      <meta itemprop="description" content="衣舞晨风（jiankunking）的工程实践博客，记录 AI 网关、APISIX / API7、Elasticsearch 和 Go 系统中的真实故障、架构取舍与性能优化，分享源码、实验和监控支撑的排查过程。">
+    </span>
+
+    <span hidden itemprop="post" itemscope itemtype="http://schema.org/CreativeWork">
+      <meta itemprop="name" content="AISIX 与 APISIX：架构差异、解决了哪些痛点、还缺什么 | 衣舞晨风（jiankunking）">
+      <meta itemprop="description" content="用固定源码版本对比两个 AI 网关：APISIX 的插件优先级链与 AISIX 的内置处理链在架构上差在哪， AISIX 修掉了 APISIX 的哪些具体行为（缓存命中绕过限流与审查、限流开箱只有实例一个维度、失败切换对不上账、 选路没有成本维度），以及开源 AISIX">
+    </span>
+      <header class="post-header">
+        <h1 class="post-title" itemprop="name headline">
+          AISIX 与 APISIX：架构差异、解决了哪些痛点、还缺什么
+        </h1>
+
+        <div class="post-meta-container">
+          <div class="post-meta">
+    <span class="post-meta-item">
+      <span class="post-meta-item-icon">
+        <i class="far fa-calendar"></i>
+      </span>
+      <span class="post-meta-item-text">发表于</span>
+
+      <time title="创建时间：2026-12-12 21:21:26" itemprop="dateCreated datePublished" datetime="2026-12-12T21:21:26+08:00">2026-12-12</time>
+    </span>
+    <span class="post-meta-item">
+      <span class="post-meta-item-icon">
+        <i class="far fa-calendar-check"></i>
+      </span>
+      <span class="post-meta-item-text">更新于</span>
+      <time title="修改时间：2026-12-13 00:00:00" itemprop="dateModified" datetime="2026-12-13T00:00:00+08:00">2026-12-13</time>
+    </span>
+    <span class="post-meta-item">
+      <span class="post-meta-item-icon">
+        <i class="far fa-folder"></i>
+      </span>
+      <span class="post-meta-item-text">分类于</span>
+        <span itemprop="about" itemscope itemtype="http://schema.org/Thing">
+          <a href="/categories/ai/" itemprop="url" rel="index"><span itemprop="name">AI</span></a>
+        </span>
+    </span>
+
+  
+    <span class="post-meta-item" title="阅读次数" id="busuanzi_container_page_pv">
+      <span class="post-meta-item-icon">
+        <i class="fa-solid fa-eye"></i>
+      </span>
+      <span class="post-meta-item-text">阅读次数：</span>
+      <span id="busuanzi_value_page_pv"></span>
+    </span>
+    
+    
+  
+  
+    
+    
+  
+  <span class="post-meta-item post-content-type post-content-type--original" title="内容类型：原创">
+    <span class="post-meta-item-icon"><i class="fa-regular fa-pen-to-square" aria-hidden="true"></i></span>
+    <span>原创</span>
+  </span>
+
+
+    <span class="post-meta-break"></span>
+    <span class="post-meta-item" title="本文字数">
+      <span class="post-meta-item-icon">
+        <i class="far fa-file-lines"></i>
+      </span>
+      <span class="post-meta-item-text">本文字数：</span>
+      <span>31k</span>
+    </span>
+    <span class="post-meta-item" title="阅读时长">
+      <span class="post-meta-item-icon">
+        <i class="far fa-clock"></i>
+      </span>
+      <span class="post-meta-item-text">阅读时长 &asymp;</span>
+      <span>28 分钟</span>
+    </span>
+</div>
+
+            <div class="post-description">用固定源码版本对比两个 AI 网关：APISIX 的插件优先级链与 AISIX 的内置处理链在架构上差在哪， AISIX 修掉了 APISIX 的哪些具体行为（缓存命中绕过限流与审查、限流开箱只有实例一个维度、失败切换对不上账、 选路没有成本维度），以及开源 AISIX</div>
+        </div>
+      </header>
+
+    
+    
+    
+    <div class="post-body" itemprop="articleBody">
+
+<p><strong>APISIX 用插件拼出模型请求的处理链，顺序由优先级决定；AISIX 把处理链写进端点函数，顺序由代码决定。</strong> 这个差别不是风格问题，它直接决定了缓存命中算不算限流、响应审查会不会漏、限流能按几个维度分桶、失败重试的账怎么对。本文按四块写：架构差异、AISIX 解决了 APISIX 的哪些痛点、开源 AISIX 还不完备的地方，最后给选型与迁移核对。</p>
+<p>执行模型是另一条比较线：1.4 接续<a href="/apisix-multiprocess-architecture.html">《APISIX 多进程架构：优势、缺点与适用边界》</a>，对照多 worker / shared dict 与单进程多线程下的本地副本、限流锁、长计算和容量管理。1.5、1.6 再结合两篇复盘（含其中的 JSON 成本分析），说清这些机制能说明什么、不能说明什么。</p>
+<blockquote>
+<p>比较基线：开源 APISIX <a target="_blank" rel="noopener" href="https://github.com/apache/apisix/tree/2fd09407"><code>2fd09407</code></a>、开源 AISIX <a target="_blank" rel="noopener" href="https://github.com/api7/aisix/tree/3061a56f"><code>3061a56f</code></a>。结论来自源码和仓库注释，没有做实机对测；文中行号链接都指向这两个提交。</p>
+</blockquote>
+<span id="more"></span>
+<h2 id="一、架构差异">一、架构差异</h2>
+<h3 id="1-1-一个请求怎么被拆开">1.1 一个请求怎么被拆开</h3>
+<p>APISIX 匹配到路由后，把插件按 <a target="_blank" rel="noopener" href="https://github.com/apache/apisix/blob/2fd09407/apisix/plugin.lua#L142-L148"><code>priority</code></a> 降序排好，再<a target="_blank" rel="noopener" href="https://github.com/apache/apisix/blob/2fd09407/apisix/init.lua#L1069-L1105">按阶段依次执行</a>。基线版本里 AI 相关插件一共 12 个，优先级写死在各插件文件里：</p>
+<div class="table-scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th>优先级</th>
+<th>插件</th>
+<th>实现的钩子</th>
+<th>排在这个位置的后果</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1073</td>
+<td><a target="_blank" rel="noopener" href="https://github.com/apache/apisix/blob/2fd09407/apisix/plugins/ai-request-rewrite.lua#L118">ai-request-rewrite</a></td>
+<td>access</td>
+<td>最先改写请求</td>
+</tr>
+<tr>
+<td>1072</td>
+<td><a target="_blank" rel="noopener" href="https://github.com/apache/apisix/blob/2fd09407/apisix/plugins/ai-prompt-guard.lua#L62">ai-prompt-guard</a></td>
+<td>access</td>
+<td>提示词审查在选实例之前</td>
+</tr>
+<tr>
+<td>1071 / 1070</td>
+<td><a target="_blank" rel="noopener" href="https://github.com/apache/apisix/blob/2fd09407/apisix/plugins/ai-prompt-template.lua#L82">ai-prompt-template</a> / <a target="_blank" rel="noopener" href="https://github.com/apache/apisix/blob/2fd09407/apisix/plugins/ai-prompt-decorator.lua#L63">ai-prompt-decorator</a></td>
+<td>rewrite</td>
+<td>拼提示词</td>
+</tr>
+<tr>
+<td>1060</td>
+<td><a target="_blank" rel="noopener" href="https://github.com/apache/apisix/blob/2fd09407/apisix/plugins/ai-rag.lua#L82">ai-rag</a></td>
+<td>access</td>
+<td>检索增强</td>
+</tr>
+<tr>
+<td>1041 / 1040</td>
+<td><a target="_blank" rel="noopener" href="https://github.com/apache/apisix/blob/2fd09407/apisix/plugins/ai-proxy-multi.lua#L75">ai-proxy-multi</a> / <a target="_blank" rel="noopener" href="https://github.com/apache/apisix/blob/2fd09407/apisix/plugins/ai-proxy.lua#L29">ai-proxy</a></td>
+<td>access（选实例）+ log</td>
+<td>决定回源目标</td>
+</tr>
+<tr>
+<td>1035</td>
+<td><a target="_blank" rel="noopener" href="https://github.com/apache/apisix/blob/2fd09407/apisix/plugins/ai-cache.lua#L42">ai-cache</a></td>
+<td>access / header_filter / body_filter / log</td>
+<td>查缓存、缓冲响应、落库</td>
+</tr>
+<tr>
+<td>1031</td>
+<td><a target="_blank" rel="noopener" href="https://github.com/apache/apisix/blob/2fd09407/apisix/plugins/ai-aws-content-moderation.lua#L193">ai-aws</a> 内容审查</td>
+<td>access + <code>lua_body_filter</code></td>
+<td>响应侧审查；其 access 排在限流前</td>
+</tr>
+<tr>
+<td>1030</td>
+<td><a target="_blank" rel="noopener" href="https://github.com/apache/apisix/blob/2fd09407/apisix/plugins/ai-rate-limiting.lua#L176">ai-rate-limiting</a></td>
+<td>access / log</td>
+<td>限流</td>
+</tr>
+<tr>
+<td>1029 / 1028</td>
+<td><a target="_blank" rel="noopener" href="https://github.com/apache/apisix/blob/2fd09407/apisix/plugins/ai-aliyun-content-moderation.lua#L126">ai-aliyun</a> 内容审查、<a target="_blank" rel="noopener" href="https://github.com/apache/apisix/blob/2fd09407/apisix/plugins/ai-lakera-guard.lua#L31">ai-lakera-guard</a></td>
+<td>access + <code>lua_body_filter</code></td>
+<td>响应侧审查；其 access 排在限流后</td>
+</tr>
+</tbody>
+</table></div>
+<p>有两个容易忽略的细节：</p>
+<ul>
+<li><strong>真正回源不在 <code>access</code> 阶段。</strong> <code>ai-proxy</code> 的 <a target="_blank" rel="noopener" href="https://github.com/apache/apisix/blob/2fd09407/apisix/plugins/ai-proxy.lua#L56-L69"><code>access</code></a> 只做三件事：识别客户端协议、选定实例、把 <code>ctx.bypass_nginx_upstream</code> 置为 <code>true</code>。这个标记让 <a target="_blank" rel="noopener" href="https://github.com/apache/apisix/blob/2fd09407/apisix/init.lua#L717-L722"><code>handle_upstream</code></a> 跳过 nginx 自己的 upstream 模块（不 <code>proxy_pass</code>），只跑一遍 <code>before_proxy</code> 阶段就返回。回源、协议转换、流式解析和失败重试都在 <code>ai-proxy/base.lua</code> 的 <a target="_blank" rel="noopener" href="https://github.com/apache/apisix/blob/2fd09407/apisix/plugins/ai-proxy/base.lua#L200"><code>before_proxy</code></a> 里，多实例版本把 <a target="_blank" rel="noopener" href="https://github.com/apache/apisix/blob/2fd09407/apisix/plugins/ai-proxy-multi.lua#L1077-L1081"><code>retry_on_error</code></a> 作为回调传进去。</li>
+<li><strong>响应侧审查不是阶段钩子。</strong> 内容审查插件实现的是 <code>lua_body_filter</code>，不是 <code>body_filter</code>，所以 nginx 的 <code>body_filter</code> 阶段不会调用它们。真正触发它的是 provider：<code>ai-providers/base.lua</code> 拿到上游响应后主动调 <a target="_blank" rel="noopener" href="https://github.com/apache/apisix/blob/2fd09407/apisix/plugin.lua#L1677-L1700"><code>plugin.lua_response_filter</code></a>，后者遍历插件逐个执行 <code>lua_body_filter</code>，插件可以返回状态码和替代 body。非流式<a target="_blank" rel="noopener" href="https://github.com/apache/apisix/blob/2fd09407/apisix/plugins/ai-providers/base.lua#L437">在响应体解析完、token 用量算完之后调一次</a>，此时响应还没发给客户端，插件能改状态码、整体替换；流式<a target="_blank" rel="noopener" href="https://github.com/apache/apisix/blob/2fd09407/apisix/plugins/ai-providers/base.lua#L745-L765">按转换后的每个 SSE chunk 调一次</a>。触发权在 provider 手里，所以 <code>ai-cache</code> 在 <code>access</code> 命中直接结束时，provider 根本没被调用，响应审查一次都不会跑。</li>
+</ul>
+<p>AISIX 没有插件层。<a target="_blank" rel="noopener" href="https://github.com/api7/aisix/blob/3061a56f/crates/aisix-proxy/src/lib.rs#L150-L281"><code>build_router</code></a> 把路径直接绑到处理函数，入口面比 APISIX 的 AI 插件宽：模型类（<code>/v1/chat/completions</code>、<code>/v1/messages</code>、<code>/v1/responses</code>、<code>/v1/embeddings</code>、<code>/v1/rerank</code>、<code>/v1/images/*</code>、<code>/v1/audio/*</code>、<code>/v1/videos</code>、<code>/v1/realtime</code> WebSocket）、作业类（<code>/v1/files</code>、<code>/v1/batches</code>、<code>/v1/fine_tuning/jobs</code>），以及 <code>/mcp</code> 和 <code>/a2a</code> 两个网关面。<a target="_blank" rel="noopener" href="https://github.com/api7/aisix/blob/3061a56f/crates/aisix-proxy/src/chat.rs#L173"><code>chat_completions</code></a> 是一条直线：<a target="_blank" rel="noopener" href="https://github.com/api7/aisix/blob/3061a56f/crates/aisix-proxy/src/chat.rs#L1698-L1717">输入审查</a> → <a target="_blank" rel="noopener" href="https://github.com/api7/aisix/blob/3061a56f/crates/aisix-proxy/src/chat.rs#L1885-L1898">请求级限流预留</a> → <a target="_blank" rel="noopener" href="https://github.com/api7/aisix/blob/3061a56f/crates/aisix-proxy/src/chat.rs#L1577"><code>dispatch</code></a> 里<a target="_blank" rel="noopener" href="https://github.com/api7/aisix/blob/3061a56f/crates/aisix-proxy/src/chat.rs#L2860-L2876">查缓存</a> → <a target="_blank" rel="noopener" href="https://github.com/api7/aisix/blob/3061a56f/crates/aisix-proxy/src/chat.rs#L3282-L3326">逐目标预留</a> → 回源 → 输出审查 → <a target="_blank" rel="noopener" href="https://github.com/api7/aisix/blob/3061a56f/crates/aisix-proxy/src/chat.rs#L3537-L3544">按实际 token 提交</a>。</p>
+<figure style="width: min(100%, 680px); margin: 1.5em auto;">
+  <style>
+  .aisix-apisix-architecture-scroll { overflow-x: auto; }
+  .aisix-apisix-architecture-scroll > svg { display: block; height: auto; min-width: 680px; }
+  @media print {
+    .aisix-apisix-architecture-scroll { overflow-x: visible; }
+    .aisix-apisix-architecture-scroll > svg { min-width: 0; }
+  }
+  </style>
+  <div class="aisix-apisix-architecture-scroll" tabindex="0" role="region" aria-label="APISIX 与 AISIX 并排架构图">
+    <svg viewBox="0 0 680 456" width="100%" role="img" aria-labelledby="aisix-apisix-architecture-title aisix-apisix-architecture-desc" xmlns="http://www.w3.org/2000/svg">
+      <title id="aisix-apisix-architecture-title">APISIX 与 AISIX 的模型请求处理架构</title>
+      <desc id="aisix-apisix-architecture-desc">APISIX 匹配通用路由后分阶段运行插件，由 AI 代理插件调用模型；AISIX 从内置模型接口进入处理链，读取模型、调用方和策略资源，再选择上游目标及凭证。</desc>
+      <defs>
+        <marker id="aisix-apisix-architecture-arrow" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="8" markerHeight="8" markerUnits="userSpaceOnUse" orient="auto">
+          <path d="M0 1 L8 4 L0 7 Z" fill="#686868"/>
+        </marker>
+      </defs>
+      <rect width="680" height="456" fill="#fff"/>
+      <g fill="#f7f7f7" stroke="#bdbdbd">
+        <rect x="40" y="100" width="284" height="228" rx="8"/>
+        <rect x="356" y="100" width="284" height="228" rx="8"/>
+      </g>
+      <g fill="none" stroke="#686868" stroke-width="1.5" marker-end="url(#aisix-apisix-architecture-arrow)">
+        <path d="M182 72 V140"/>
+        <path d="M182 204 V220"/>
+        <path d="M182 316 V360"/>
+        <path d="M498 72 V140"/>
+        <path d="M498 204 V220"/>
+        <path d="M498 316 V360"/>
+      </g>
+      <g fill="#fff" stroke="#686868">
+        <rect x="56" y="20" width="252" height="48" rx="6"/>
+        <rect x="372" y="20" width="252" height="48" rx="6"/>
+        <rect x="56" y="144" width="252" height="56" rx="6"/>
+        <rect x="372" y="144" width="252" height="56" rx="6"/>
+        <rect x="56" y="364" width="252" height="52" rx="6"/>
+        <rect x="372" y="364" width="252" height="52" rx="6"/>
+      </g>
+      <g fill="#fcf1ec" stroke="#c74b1c" stroke-width="1.4">
+        <rect x="56" y="224" width="252" height="88" rx="6"/>
+        <rect x="372" y="224" width="252" height="88" rx="6"/>
+      </g>
+      <g fill="#2d2d2d" font-family="Lato, 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', sans-serif">
+        <g font-size="18" font-weight="700">
+          <text x="56" y="127">APISIX</text>
+          <text x="372" y="127">AISIX</text>
+        </g>
+        <g font-size="13" text-anchor="end" fill="#686868">
+          <text x="308" y="126">通用网关</text>
+          <text x="624" y="126">AI 网关</text>
+        </g>
+        <g font-size="15" font-weight="700" text-anchor="middle">
+          <text x="182" y="50">模型请求</text>
+          <text x="498" y="50">模型请求</text>
+          <text x="182" y="168">通用路由</text>
+          <text x="498" y="168">内置模型接口</text>
+          <text x="182" y="252">按阶段运行插件</text>
+          <text x="498" y="252">执行端点的内置处理链</text>
+          <text x="182" y="385">模型服务</text>
+          <text x="498" y="385">模型服务</text>
+        </g>
+        <g font-size="13" text-anchor="middle" fill="#686868">
+          <text x="182" y="187">匹配路由并合并插件配置</text>
+          <text x="498" y="187">请求路径对应专用处理函数</text>
+          <text x="182" y="276">鉴权、限流按插件阶段执行</text>
+          <text x="182" y="296">AI 代理回源并触发响应审查</text>
+          <text x="498" y="276">按调用方和模型应用策略</text>
+          <text x="498" y="296">处理选路、协议适配和响应</text>
+          <text x="182" y="404">目标来自 AI 代理实例配置</text>
+          <text x="498" y="404">目标和凭证由模型资源关联</text>
+        </g>
+      </g>
+    </svg>
+  </div>
+  <figcaption>图 1｜两列分别是 APISIX 和 AISIX 的模型请求路径。橙框标出策略执行的位置。窄屏可左右滑动。</figcaption>
+</figure>
+<p>图里橙框那一层，APISIX 是按优先级排好的插件列表，AISIX 是 handler 里写死的语句顺序。上面两条细节（回源在 <code>before_proxy</code>、响应审查由回源方触发）是 2.1 和 2.6 的前提。</p>
+<p>结论很直接：<strong>APISIX 换执行顺序是改配置，AISIX 换执行顺序是改代码。</strong> 想在 AISIX 的处理链中间插一段自己的逻辑，要么改源码，要么在它前面再放一层网关。</p>
+<p>这句话既是 AISIX 最大的缺点，也是这些优点的来源。顺序写在代码里，就不会被配置排错：缓存查找一定发生在限流预留之后，输出审查一定发生在回源之后，每条策略拿到的都是同一个请求上下文。APISIX 的顺序是配置出来的，所以既能随便换，也能排错。</p>
+<h3 id="1-2-配置长什么样">1.2 配置长什么样</h3>
+<p>APISIX 的模型实例是 <code>ai-proxy</code> / <code>ai-proxy-multi</code> 插件配置里的 <code>instances</code>，里面同时装着 provider、凭证（<code>auth</code>）、模型参数和 <code>override</code>；调用方身份靠 Consumer。要按调用方限流，就给每个 Consumer 挂一份 <code>ai-rate-limiting</code> 配置。</p>
+<p>AISIX 把它们拆成独立资源，彼此用资源 id 引用：</p>
+<ul>
+<li><strong><code>Model</code></strong>：<code>display_name</code>（调用方写的名字）、<code>provider</code>、<code>model_name</code>（上游模型）、<a target="_blank" rel="noopener" href="https://github.com/api7/aisix/blob/3061a56f/crates/aisix-core/src/models/model.rs#L276-L279"><code>provider_key_id</code></a>（指向 <code>ProviderKey</code> 的资源 id，模型本身不存密钥；请求时 <a target="_blank" rel="noopener" href="https://github.com/api7/aisix/blob/3061a56f/crates/aisix-proxy/src/dispatch.rs#L103-L129"><code>resolve_provider_key</code></a> 按 id 去快照里查，查不到就 400）。</li>
+<li><strong><a target="_blank" rel="noopener" href="https://github.com/api7/aisix/blob/3061a56f/crates/aisix-core/src/models/apikey.rs#L22-L86"><code>ApiKey</code></a></strong>：<code>allowed_models</code>（单 <code>*</code> 通配）、<code>allowed_model_ids</code>（按资源 id 授权，改模型名不影响授权）、<code>allow_all_models</code>、<code>team_id</code>、<code>user_id</code>、内联 <code>rate_limit</code>。两个列表都为空时这个密钥一个模型也用不了，模型访问是显式授予的。</li>
+<li><strong><code>ProviderKey</code></strong>：上游密钥和 <code>api_base</code>。</li>
+<li><strong><code>RateLimitPolicy</code> / <code>CachePolicy</code> / <code>Guardrail</code></strong>：各自独立，路由时按请求归属匹配。</li>
+</ul>
+<h3 id="1-3-配置怎么生效">1.3 配置怎么生效</h3>
+<p>APISIX 有可写的 Admin API，配置存 etcd，插件热加载。</p>
+<p>AISIX 的配置是编译好的不可变快照，进程内用 <code>ArcSwap</code> 整体替换：写侧 <a target="_blank" rel="noopener" href="https://github.com/api7/aisix/blob/3061a56f/crates/aisix-core/src/snapshot.rs#L344-L350"><code>store()</code></a> 一次 <code>swap</code> 掉旧快照，读侧每个请求各自 <a target="_blank" rel="noopener" href="https://github.com/api7/aisix/blob/3061a56f/crates/aisix-core/src/snapshot.rs#L324-L327"><code>load()</code></a> 一次，不加锁，看到的要么是旧快照要么是新快照。etcd 模式下由 <a target="_blank" rel="noopener" href="https://github.com/api7/aisix/blob/3061a56f/crates/aisix-etcd/src/supervisor.rs#L1-L16">watch supervisor</a> 增量应用 Put/Delete；压缩或断流时全量 resync；失败按 1→60s 退避重连；最后 <a target="_blank" rel="noopener" href="https://github.com/api7/aisix/blob/3061a56f/crates/aisix-etcd/src/supervisor.rs#L1659"><code>handle.store</code></a> 换掉整个快照。文件模式没有 watch，只在启动和 SIGHUP 读，解析失败就继续用旧配置并记 <a target="_blank" rel="noopener" href="https://github.com/api7/aisix/blob/3061a56f/crates/aisix-etcd/src/file_source/mod.rs#L318-L331"><code>out_of_sync</code></a>。差的是写入侧：<a target="_blank" rel="noopener" href="https://github.com/api7/aisix/blob/3061a56f/crates/aisix-admin/src/lib.rs#L107-L212"><code>/admin/v1/*</code></a> 全是 GET，写请求返回 <a target="_blank" rel="noopener" href="https://github.com/api7/aisix/blob/3061a56f/crates/aisix-admin/src/lib.rs#L1597-L1663">405 + <code>Allow: GET</code></a>，改配置只能直接写 etcd 或改文件后发 SIGHUP。</p>
+<h3 id="1-4-执行模型：多进程共享内存-vs-单进程多线程">1.4 执行模型：多进程共享内存 vs 单进程多线程</h3>
+<p>前面三节比较处理链和配置模型。另一条独立差异是<strong>执行模型</strong>：请求由哪种执行单元处理，共享计数放在哪里，重计算占谁的时间。APISIX 的多 worker、shared dict 和事件循环已在<a href="/apisix-multiprocess-architecture.html">《APISIX 多进程架构：优势、缺点与适用边界》</a>展开，下面对照 AISIX 的对应实现，图 2 到图 7 都是左边 APISIX、右边 AISIX。</p>
+<p>AISIX 不是简单的「一个 Tokio 多线程运行时」。Linux 默认启用 <a target="_blank" rel="noopener" href="https://github.com/api7/aisix/blob/3061a56f/crates/aisix-core/src/config.rs#L843-L858"><code>thread_per_core</code></a>，每个 proxy worker 是<a target="_blank" rel="noopener" href="https://github.com/api7/aisix/blob/3061a56f/crates/aisix-server/src/main.rs#L3407-L3417">独立 OS 线程，有自己的 runtime 和 <code>SO_REUSEPORT</code> listener</a>，runtime 用的是 <a target="_blank" rel="noopener" href="https://github.com/api7/aisix/blob/3061a56f/crates/aisix-server/src/main.rs#L3561-L3585"><code>new_current_thread</code></a>；关闭这个选项后，才由 <a target="_blank" rel="noopener" href="https://github.com/api7/aisix/blob/3061a56f/crates/aisix-server/src/main.rs#L229-L236"><code>new_multi_thread</code></a> 创建的服务运行时处理请求。两种模式的 worker 数默认都取 <code>available_parallelism</code>。默认 thread-per-core 下，一个连接仍固定在同一个服务线程上，长计算照样会拖住它；差异在于状态怎么共享、哪些计算被移出去。整体拓扑见图 2。</p>
+<figure style="width: min(100%, 680px); margin: 1.5em auto;">
+  <style>
+  .aisix-exec-scroll { overflow-x: auto; }
+  .aisix-exec-scroll > svg { display: block; height: auto; min-width: 680px; }
+  @media print {
+    .aisix-exec-scroll { overflow-x: visible; }
+    .aisix-exec-scroll > svg { min-width: 0; }
+  }
+  </style>
+  <div class="aisix-exec-scroll" tabindex="0" role="region" aria-label="APISIX 与 AISIX 的执行单元拓扑对比">
+    <svg viewBox="0 0 680 268" width="100%" role="img" aria-labelledby="aisix-exec-title aisix-exec-desc" xmlns="http://www.w3.org/2000/svg">
+      <title id="aisix-exec-title">APISIX 多进程与 AISIX 单进程多线程的执行单元拓扑</title>
+      <desc id="aisix-exec-desc">APISIX 由 master 派生多个 worker 进程，每个进程有自己的 Lua 虚拟机和事件循环，共享计数放进跨进程的 shared dict；AISIX 默认 thread-per-core，同一地址上每个线程各有一个 SO_REUSEPORT listener，每个线程是独立 OS 线程、有自己的 runtime，连接固定绑定在一个服务线程上。</desc>
+      <defs>
+        <marker id="aisix-exec-arrow" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="8" markerHeight="8" markerUnits="userSpaceOnUse" orient="auto">
+          <path d="M0 1 L8 4 L0 7 Z" fill="#686868"/>
+        </marker>
+      </defs>
+      <rect width="680" height="268" fill="#fff"/>
+      <rect x="40" y="44" width="284" height="204" rx="8" fill="#f7f7f7" stroke="#bdbdbd"/>
+      <rect x="356" y="44" width="284" height="204" rx="8" fill="#f7f7f7" stroke="#bdbdbd"/>
+      <g fill="none" stroke="#686868" stroke-width="1.5" marker-end="url(#aisix-exec-arrow)">
+        <path d="M92 88 V104"/>
+        <path d="M182 88 V104"/>
+        <path d="M272 88 V104"/>
+        <path d="M408 88 V104"/>
+        <path d="M498 88 V104"/>
+        <path d="M588 88 V104"/>
+      </g>
+      <g fill="none" stroke="#686868" stroke-width="1.2" stroke-dasharray="4 4">
+        <path d="M92 160 V196"/>
+        <path d="M182 160 V196"/>
+        <path d="M272 160 V196"/>
+      </g>
+      <g fill="#fff" stroke="#686868">
+        <rect x="72" y="58" width="220" height="30" rx="6"/>
+        <rect x="52" y="104" width="80" height="56" rx="6"/>
+        <rect x="142" y="104" width="80" height="56" rx="6"/>
+        <rect x="232" y="104" width="80" height="56" rx="6"/>
+        <rect x="388" y="58" width="220" height="30" rx="6"/>
+        <rect x="368" y="104" width="80" height="56" rx="6"/>
+        <rect x="458" y="104" width="80" height="56" rx="6"/>
+        <rect x="548" y="104" width="80" height="56" rx="6"/>
+      </g>
+      <rect x="52" y="196" width="260" height="34" rx="6" fill="#fff" stroke="#686868" stroke-dasharray="5 4"/>
+      <g fill="#2d2d2d" font-family="Lato, 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', sans-serif">
+        <g font-size="15" font-weight="700">
+          <text x="40" y="32">APISIX：多进程</text>
+          <text x="356" y="32">AISIX：单进程多线程</text>
+        </g>
+        <g font-size="13" font-weight="700" text-anchor="middle">
+          <text x="182" y="78">nginx master</text>
+          <text x="498" y="78" font-size="11.5">每线程一个 listener（SO_REUSEPORT）</text>
+          <text x="92" y="120">worker 1</text>
+          <text x="182" y="120">worker 2</text>
+          <text x="272" y="120">worker 3</text>
+          <text x="408" y="120">线程 1</text>
+          <text x="498" y="120">线程 2</text>
+          <text x="588" y="120">线程 3</text>
+        </g>
+        <g font-size="10" text-anchor="middle" fill="#686868">
+          <text x="92" y="135">独立进程</text>
+          <text x="182" y="135">独立进程</text>
+          <text x="272" y="135">独立进程</text>
+          <text x="92" y="150">自己的 Lua VM</text>
+          <text x="182" y="150">自己的 Lua VM</text>
+          <text x="272" y="150">自己的 Lua VM</text>
+          <text x="408" y="135">独立 OS 线程</text>
+          <text x="498" y="135">独立 OS 线程</text>
+          <text x="588" y="135">独立 OS 线程</text>
+          <text x="408" y="150">自己的 runtime</text>
+          <text x="498" y="150">自己的 runtime</text>
+          <text x="588" y="150">自己的 runtime</text>
+        </g>
+        <g font-size="12" text-anchor="middle">
+          <text x="182" y="217">shared dict：跨 worker 共享</text>
+          <text x="498" y="190">一个连接固定在同一个服务线程上</text>
+        </g>
+        <g font-size="11" text-anchor="middle" fill="#686868">
+          <text x="498" y="214">关闭 thread_per_core → new_multi_thread</text>
+          <text x="498" y="236">两种模式都取 available_parallelism</text>
+        </g>
+      </g>
+    </svg>
+  </div>
+  <figcaption>图 2｜执行单元拓扑：APISIX 是 master 派生的多 worker 进程，共享计数放在 shared dict；AISIX 默认 thread-per-core，单进程内是独立 OS 线程，同一地址上每个线程各有一个 SO_REUSEPORT listener，连接固定绑定服务线程。</figcaption>
+</figure>
+<p><strong>本地副本：配置快照和限流状态按进程共享，但不是所有资源都只有一份。</strong> APISIX 默认 <a target="_blank" rel="noopener" href="https://github.com/apache/apisix/blob/2fd09407/apisix/cli/config.lua#L94-L104"><code>worker_processes = &quot;auto&quot;</code></a>，每个 worker 的 lrucache、模块变量和常用 cosocket 连接池要分别维护，增加 worker 会增加这些副本。AISIX 把快照和 <code>Arc&lt;Limiter&gt;</code> 放在 <a target="_blank" rel="noopener" href="https://github.com/api7/aisix/blob/3061a56f/crates/aisix-proxy/src/state.rs#L253-L270"><code>ProxyStateInner</code></a> 里，服务线程克隆 router 时共享这些句柄；默认 <a target="_blank" rel="noopener" href="https://github.com/api7/aisix/blob/3061a56f/crates/aisix-ratelimit/src/store/local.rs#L145-L149"><code>LocalStore</code></a> 也明确标为 per-process。配置快照和本地限流 map 不按服务线程各建一份，见图 3。</p>
+<figure style="width: min(100%, 680px); margin: 1.5em auto;">
+  <style>
+  .aisix-copies-scroll { overflow-x: auto; }
+  .aisix-copies-scroll > svg { display: block; height: auto; min-width: 680px; }
+  @keyframes f3-u1 { 0%, 3% { opacity: 0; transform: translateY(6px); } 9%, 93% { opacity: 1; transform: none; } 100% { opacity: 0; transform: translateY(6px); } }
+  @keyframes f3-u2 { 0%, 13% { opacity: 0; transform: translateY(6px); } 19%, 93% { opacity: 1; transform: none; } 100% { opacity: 0; transform: translateY(6px); } }
+  @keyframes f3-u3 { 0%, 23% { opacity: 0; transform: translateY(6px); } 29%, 93% { opacity: 1; transform: none; } 100% { opacity: 0; transform: translateY(6px); } }
+  .aisix-copies-u1 { animation: f3-u1 9s linear infinite !important; }
+  .aisix-copies-u2 { animation: f3-u2 9s linear infinite !important; }
+  .aisix-copies-u3 { animation: f3-u3 9s linear infinite !important; }
+  @media print {
+    .aisix-copies-scroll { overflow-x: visible; }
+    .aisix-copies-scroll > svg { min-width: 0; }
+    .aisix-copies-u1, .aisix-copies-u2, .aisix-copies-u3 { animation: none !important; }
+  }
+  </style>
+  <div class="aisix-copies-scroll" tabindex="0" role="region" aria-label="APISIX 与 AISIX 增加执行单元时的副本对比">
+    <svg viewBox="0 0 680 300" width="100%" role="img" aria-labelledby="aisix-copies-title aisix-copies-desc" xmlns="http://www.w3.org/2000/svg">
+      <title id="aisix-copies-title">增加执行单元时，APISIX 复制副本而 AISIX 共享句柄</title>
+      <desc id="aisix-copies-desc">左侧 APISIX 每增加一个 worker，就多出一份 lrucache、模块变量和 cosocket 连接池副本；右侧 AISIX 每增加一个服务线程，只是克隆 router 并指向同一份 ProxyStateInner，配置快照与 Arc&lt;Limiter&gt; 在进程内只有一份。</desc>
+      <defs>
+        <marker id="aisix-copies-arrow" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="8" markerHeight="8" markerUnits="userSpaceOnUse" orient="auto">
+          <path d="M0 1 L8 4 L0 7 Z" fill="#686868"/>
+        </marker>
+      </defs>
+      <rect width="680" height="300" fill="#fff"/>
+      <rect x="40" y="44" width="284" height="240" rx="8" fill="#f7f7f7" stroke="#bdbdbd"/>
+      <rect x="356" y="44" width="284" height="240" rx="8" fill="#f7f7f7" stroke="#bdbdbd"/>
+      <rect x="500" y="94" width="124" height="146" rx="6" fill="#fff" stroke="#686868"/>
+      <g class="aisix-copies-u1">
+        <g fill="#fff" stroke="#686868">
+          <rect x="56" y="84" width="72" height="44" rx="6"/>
+        </g>
+        <rect x="144" y="84" width="162" height="44" rx="6" fill="#fff" stroke="#686868" stroke-dasharray="5 4"/>
+        <path d="M130 106 H140" fill="none" stroke="#686868" stroke-width="1.5" marker-end="url(#aisix-copies-arrow)"/>
+        <rect x="372" y="84" width="72" height="44" rx="6" fill="#fff" stroke="#686868"/>
+        <path d="M446 106 L494 118" fill="none" stroke="#686868" stroke-width="1.5" marker-end="url(#aisix-copies-arrow)"/>
+      </g>
+      <g class="aisix-copies-u2">
+        <rect x="56" y="140" width="72" height="44" rx="6" fill="#fff" stroke="#686868"/>
+        <rect x="144" y="140" width="162" height="44" rx="6" fill="#fff" stroke="#686868" stroke-dasharray="5 4"/>
+        <path d="M130 162 H140" fill="none" stroke="#686868" stroke-width="1.5" marker-end="url(#aisix-copies-arrow)"/>
+        <rect x="372" y="140" width="72" height="44" rx="6" fill="#fff" stroke="#686868"/>
+        <path d="M446 162 L494 167" fill="none" stroke="#686868" stroke-width="1.5" marker-end="url(#aisix-copies-arrow)"/>
+      </g>
+      <g class="aisix-copies-u3">
+        <rect x="56" y="196" width="72" height="44" rx="6" fill="#fff" stroke="#686868"/>
+        <rect x="144" y="196" width="162" height="44" rx="6" fill="#fff" stroke="#686868" stroke-dasharray="5 4"/>
+        <path d="M130 218 H140" fill="none" stroke="#686868" stroke-width="1.5" marker-end="url(#aisix-copies-arrow)"/>
+        <rect x="372" y="196" width="72" height="44" rx="6" fill="#fff" stroke="#686868"/>
+        <path d="M446 218 L494 216" fill="none" stroke="#686868" stroke-width="1.5" marker-end="url(#aisix-copies-arrow)"/>
+      </g>
+      <g fill="#2d2d2d" font-family="Lato, 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', sans-serif">
+        <g font-size="15" font-weight="700">
+          <text x="40" y="32">APISIX：加 worker，副本跟着复制</text>
+          <text x="356" y="32">AISIX：克隆 router，共享句柄</text>
+        </g>
+        <g font-size="11" text-anchor="middle" fill="#686868">
+          <text x="182" y="68">每个 worker 各自维护一份副本</text>
+          <text x="498" y="68">状态副本不跟着增</text>
+          <text x="182" y="262">增加 worker 就增加这些副本</text>
+          <text x="498" y="262">快照与限流状态按进程共享一份</text>
+        </g>
+        <g font-size="12" font-weight="700" text-anchor="middle">
+          <text x="92" y="110">worker 1</text>
+          <text x="92" y="166">worker 2</text>
+          <text x="92" y="222">worker 3</text>
+          <text x="408" y="110">线程 1</text>
+          <text x="408" y="166">线程 2</text>
+          <text x="408" y="222">线程 3</text>
+        </g>
+        <g font-size="11" text-anchor="middle">
+          <text x="225" y="102">lrucache · 模块变量</text>
+          <text x="225" y="117" fill="#686868">cosocket 连接池</text>
+          <text x="225" y="158">lrucache · 模块变量</text>
+          <text x="225" y="173" fill="#686868">cosocket 连接池</text>
+          <text x="225" y="214">lrucache · 模块变量</text>
+          <text x="225" y="229" fill="#686868">cosocket 连接池</text>
+        </g>
+        <g text-anchor="middle">
+          <text x="562" y="120" font-size="12" font-weight="700">ProxyStateInner</text>
+          <text x="562" y="142" font-size="11">配置快照</text>
+          <text x="562" y="160" font-size="11">Arc&lt;Limiter&gt;</text>
+          <text x="562" y="182" font-size="10.5" fill="#686868">克隆 router 共享句柄</text>
+          <text x="562" y="200" font-size="10.5" fill="#686868">不按线程各建一份</text>
+          <text x="562" y="218" font-size="10" fill="#686868">LocalStore per-process</text>
+        </g>
+      </g>
+    </svg>
+  </div>
+  <figcaption>图 3｜增加执行单元时的副本：左侧每加一个 worker 就多出一份 lrucache、模块变量和常用连接池；右侧每加一个线程只是克隆 router，快照与限流状态仍指向同一份。</figcaption>
+</figure>
+<p>连接池不能一概而论。默认 thread-per-core 模式给「没有连接覆盖的 Provider Key」使用<a target="_blank" rel="noopener" href="https://github.com/api7/aisix/blob/3061a56f/crates/aisix-server/src/main.rs#L3561-L3565">线程自己的上游连接池</a>，其他 client pool 才是进程级。所以准确的说法是「单实例内从进程隔离改成线程共享」，不是「所有缓存和连接都不再复制」，上游连接池落在哪一层见图 4。</p>
+<figure style="width: min(100%, 680px); margin: 1.5em auto;">
+  <style>
+  .aisix-pool-scroll { overflow-x: auto; }
+  .aisix-pool-scroll > svg { display: block; height: auto; min-width: 680px; }
+  @keyframes f4-s1 { 0%, 3% { opacity: 0; } 7%, 95% { opacity: 1; } 100% { opacity: 0; } }
+  @keyframes f4-s2 { 0%, 28% { opacity: 0; } 32%, 95% { opacity: 1; } 100% { opacity: 0; } }
+  @keyframes f4-s3 { 0%, 53% { opacity: 0; } 57%, 95% { opacity: 1; } 100% { opacity: 0; } }
+  @keyframes f4-s4 { 0%, 78% { opacity: 0; } 82%, 95% { opacity: 1; } 100% { opacity: 0; } }
+  .aisix-pool-s1 { animation: f4-s1 9s linear infinite !important; }
+  .aisix-pool-s2 { animation: f4-s2 9s linear infinite !important; }
+  .aisix-pool-s3 { animation: f4-s3 9s linear infinite !important; }
+  .aisix-pool-s4 { animation: f4-s4 9s linear infinite !important; }
+  @media print {
+    .aisix-pool-scroll { overflow-x: visible; }
+    .aisix-pool-scroll > svg { min-width: 0; }
+    .aisix-pool-s1, .aisix-pool-s2, .aisix-pool-s3, .aisix-pool-s4 { animation: none !important; }
+  }
+  </style>
+  <div class="aisix-pool-scroll" tabindex="0" role="region" aria-label="APISIX 与 AISIX 上游连接池的层级对比">
+    <svg viewBox="0 0 680 340" width="100%" role="img" aria-labelledby="aisix-pool-title aisix-pool-desc" xmlns="http://www.w3.org/2000/svg">
+      <title id="aisix-pool-title">上游连接池在 APISIX 与 AISIX 中的层级</title>
+      <desc id="aisix-pool-desc">左侧 APISIX：三个 worker 进程各有一个 cosocket 连接池，连接按先后分别落进各自进程的池，周期末尾的新连接仍落进这些池。右侧 AISIX：单个进程里三个线程各有一个池，供没有连接覆盖的 Provider Key 使用；其他 client pool 由线程共享，最后收到一条连接。橙色方块是落进池里的一条连接，两侧按同一顺序出现。</desc>
+      <rect width="680" height="340" fill="#fff"/>
+      <rect x="40" y="44" width="284" height="280" rx="8" fill="#f7f7f7" stroke="#bdbdbd"/>
+      <rect x="356" y="44" width="284" height="280" rx="8" fill="#f7f7f7" stroke="#bdbdbd"/>
+      <g fill="#fff" stroke="#686868" stroke-width="1.2">
+        <rect x="64" y="108" width="236" height="48" rx="6"/>
+        <rect x="64" y="164" width="236" height="48" rx="6"/>
+        <rect x="64" y="220" width="236" height="48" rx="6"/>
+        <rect x="386" y="108" width="222" height="48" rx="6"/>
+        <rect x="386" y="164" width="222" height="48" rx="6"/>
+        <rect x="386" y="220" width="222" height="48" rx="6"/>
+        <rect x="386" y="286" width="214" height="26" rx="6"/>
+      </g>
+      <g fill="#fff" stroke="#9e9e9e" stroke-width="1.1">
+        <rect x="150" y="120" width="134" height="24" rx="4"/>
+        <rect x="150" y="176" width="134" height="24" rx="4"/>
+        <rect x="150" y="232" width="134" height="24" rx="4"/>
+        <rect x="452" y="120" width="156" height="24" rx="4"/>
+        <rect x="452" y="176" width="156" height="24" rx="4"/>
+        <rect x="452" y="232" width="156" height="24" rx="4"/>
+      </g>
+      <rect x="372" y="98" width="252" height="220" rx="8" fill="none" stroke="#bdbdbd" stroke-dasharray="6 4"/>
+      <g fill="#fcf1ec" stroke="#c74b1c" stroke-width="1.2">
+        <rect class="aisix-pool-s1" x="250" y="125" width="14" height="14" rx="2"/>
+        <rect class="aisix-pool-s2" x="250" y="181" width="14" height="14" rx="2"/>
+        <rect class="aisix-pool-s3" x="250" y="237" width="14" height="14" rx="2"/>
+        <rect class="aisix-pool-s4" x="268" y="125" width="14" height="14" rx="2"/>
+        <rect class="aisix-pool-s4" x="268" y="181" width="14" height="14" rx="2"/>
+        <rect class="aisix-pool-s4" x="268" y="237" width="14" height="14" rx="2"/>
+        <rect class="aisix-pool-s1" x="586" y="125" width="14" height="14" rx="2"/>
+        <rect class="aisix-pool-s2" x="586" y="181" width="14" height="14" rx="2"/>
+        <rect class="aisix-pool-s3" x="586" y="237" width="14" height="14" rx="2"/>
+        <rect class="aisix-pool-s4" x="576" y="292" width="14" height="14" rx="2"/>
+      </g>
+      <g fill="#2d2d2d" font-family="Lato, 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', sans-serif">
+        <g font-size="15" font-weight="700">
+          <text x="40" y="32">APISIX：连接池按 worker 进程各一份</text>
+          <text x="356" y="32">AISIX：线程池与进程池分层</text>
+        </g>
+        <g font-size="11" fill="#686868" text-anchor="middle">
+          <text x="182" y="64">请求落在哪个 worker，就用那个进程的池</text>
+          <text x="182" y="78">连接池按进程隔离，不跨 worker 共享</text>
+          <text x="498" y="64">没有连接覆盖的 Provider Key → 线程自己的池</text>
+          <text x="498" y="78">其他 client pool → 同进程线程共享</text>
+        </g>
+        <g font-size="11.5" font-weight="700">
+          <text x="76" y="136">worker 1</text>
+          <text x="76" y="192">worker 2</text>
+          <text x="76" y="248">worker 3</text>
+          <text x="386" y="136">线程 1</text>
+          <text x="386" y="192">线程 2</text>
+          <text x="386" y="248">线程 3</text>
+        </g>
+        <g font-size="10.5" text-anchor="middle">
+          <text x="200" y="136">cosocket 连接池</text>
+          <text x="200" y="192">cosocket 连接池</text>
+          <text x="200" y="248">cosocket 连接池</text>
+          <text x="516" y="136">线程自己的池</text>
+          <text x="516" y="192">线程自己的池</text>
+          <text x="516" y="248">线程自己的池</text>
+          <text x="484" y="303">其他 client pool（进程共享）</text>
+        </g>
+        <g font-size="10" fill="#686868">
+          <text x="376" y="92">单个进程</text>
+          <text x="182" y="300" text-anchor="middle">橙色方块是落进池里的一条连接</text>
+        </g>
+      </g>
+    </svg>
+  </div>
+  <figcaption>图 4｜上游连接池落在哪一层：左侧 APISIX 每个 worker 进程各有一份 cosocket 连接池，新连接继续落进自己进程的池；右侧 AISIX 单进程内，没有连接覆盖的 Provider Key 用线程自己的池，其他 client pool 由线程共享。橙色方块是落进池里的一条连接，动画演示的是落点与分层，不是耗时测量。</figcaption>
+</figure>
+<p><strong>限流锁：APISIX 是 shared dict 的字典级互斥，AISIX 是桶级互斥。</strong> APISIX 的 local 限流用 <a target="_blank" rel="noopener" href="https://github.com/apache/apisix/blob/2fd09407/apisix/plugins/limit-count/limit-count-local.lua#L89-L95"><code>limit_count.new(plugin_name, limit, window)</code></a> 和 <code>ngx.shared</code> 保存计数及 reset 时间。shared dict 命中会更新 LRU，同一字典里的不同 key 也会竞争字典级锁；锁等待不挂起协程，会占住当前 worker。AISIX 的 <a target="_blank" rel="noopener" href="https://github.com/api7/aisix/blob/3061a56f/crates/aisix-ratelimit/src/store/local.rs#L145-L178"><code>LocalStore</code></a> 是 <code>DashMap&lt;String, Arc&lt;Mutex&lt;KeyState&gt;&gt;&gt;</code>，<a target="_blank" rel="noopener" href="https://github.com/api7/aisix/blob/3061a56f/crates/aisix-ratelimit/src/store/local.rs#L184-L193"><code>acquire</code></a> 先取桶，再锁这个桶的 <code>KeyState</code>。不同桶的计数状态不共用这把 mutex。这不是无锁：热点桶仍然串行，缩小的是计数状态的锁粒度，不是消除竞争，两种锁粒度见图 5。</p>
+<figure style="width: min(100%, 680px); margin: 1.5em auto;">
+  <style>
+  .aisix-lock-scroll { overflow-x: auto; }
+  .aisix-lock-scroll > svg { display: block; height: auto; min-width: 680px; }
+  @keyframes f5-tok-early-l { 0%, 6% { transform: translateX(-206px); opacity: 0; } 7% { transform: translateX(-206px); opacity: 1; } 30%, 94% { transform: translateX(0); opacity: 1; } 100% { transform: translateX(0); opacity: 0; } }
+  @keyframes f5-tok-mid-l { 0%, 33% { transform: translateX(-206px); opacity: 0; } 34% { transform: translateX(-206px); opacity: 1; } 56%, 94% { transform: translateX(0); opacity: 1; } 100% { transform: translateX(0); opacity: 0; } }
+  @keyframes f5-tok-late-l { 0%, 59% { transform: translateX(-206px); opacity: 0; } 60% { transform: translateX(-206px); opacity: 1; } 82%, 94% { transform: translateX(0); opacity: 1; } 100% { transform: translateX(0); opacity: 0; } }
+  @keyframes f5-tok-early-r { 0%, 6% { transform: translateX(-172px); opacity: 0; } 7% { transform: translateX(-172px); opacity: 1; } 30%, 94% { transform: translateX(0); opacity: 1; } 100% { transform: translateX(0); opacity: 0; } }
+  @keyframes f5-tok-mid-r { 0%, 33% { transform: translateX(-172px); opacity: 0; } 34% { transform: translateX(-172px); opacity: 1; } 56%, 94% { transform: translateX(0); opacity: 1; } 100% { transform: translateX(0); opacity: 0; } }
+  @keyframes f5-lock-l { 0%, 6% { fill: #fff; } 7%, 29% { fill: #fcf1ec; } 30%, 33% { fill: #fff; } 34%, 55% { fill: #fcf1ec; } 56%, 59% { fill: #fff; } 60%, 81% { fill: #fcf1ec; } 82%, 100% { fill: #fff; } }
+  @keyframes f5-lock-b1 { 0%, 6% { fill: #fff; } 7%, 29% { fill: #fcf1ec; } 30%, 33% { fill: #fff; } 34%, 55% { fill: #fcf1ec; } 56%, 100% { fill: #fff; } }
+  @keyframes f5-lock-b2 { 0%, 6% { fill: #fff; } 7%, 29% { fill: #fcf1ec; } 30%, 100% { fill: #fff; } }
+  .aisix-lock-t-a-l { animation: f5-tok-early-l 9s linear infinite !important; }
+  .aisix-lock-t-b-l { animation: f5-tok-mid-l 9s linear infinite !important; }
+  .aisix-lock-t-c-l { animation: f5-tok-late-l 9s linear infinite !important; }
+  .aisix-lock-t-a-r, .aisix-lock-t-b-r { animation: f5-tok-early-r 9s linear infinite !important; }
+  .aisix-lock-t-c-r { animation: f5-tok-mid-r 9s linear infinite !important; }
+  .aisix-lock-badge-l { animation: f5-lock-l 9s linear infinite !important; }
+  .aisix-lock-badge-b1 { animation: f5-lock-b1 9s linear infinite !important; }
+  .aisix-lock-badge-b2 { animation: f5-lock-b2 9s linear infinite !important; }
+  @media print {
+    .aisix-lock-scroll { overflow-x: visible; }
+    .aisix-lock-scroll > svg { min-width: 0; }
+    .aisix-lock-t-a-l, .aisix-lock-t-b-l, .aisix-lock-t-c-l, .aisix-lock-t-a-r, .aisix-lock-t-b-r, .aisix-lock-t-c-r,
+    .aisix-lock-badge-l, .aisix-lock-badge-b1, .aisix-lock-badge-b2 { animation: none !important; }
+  }
+  </style>
+  <div class="aisix-lock-scroll" tabindex="0" role="region" aria-label="APISIX 字典级锁与 AISIX 桶级锁的等待关系对比">
+    <svg viewBox="0 0 680 346" width="100%" role="img" aria-labelledby="aisix-lock-title aisix-lock-desc" xmlns="http://www.w3.org/2000/svg">
+      <title id="aisix-lock-title">APISIX 字典级锁与 AISIX 桶级锁的等待关系</title>
+      <desc id="aisix-lock-desc">左侧 APISIX 的三个 key 都要穿过同一把 shared dict 字典锁，只能一个接一个通过；右侧 AISIX 的 key A 和 key C 同在桶 1、共用桶 1 的锁先后通过，key B 在桶 2 与它们同时通过。</desc>
+      <rect width="680" height="346" fill="#fff"/>
+      <rect x="40" y="44" width="284" height="272" rx="8" fill="#f7f7f7" stroke="#bdbdbd"/>
+      <rect x="356" y="44" width="284" height="272" rx="8" fill="#f7f7f7" stroke="#bdbdbd"/>
+      <rect x="236" y="110" width="76" height="152" rx="6" fill="#fff" stroke="#686868"/>
+      <path d="M176 112 V262" fill="none" stroke="#686868" stroke-width="1.2" stroke-dasharray="4 4"/>
+      <g fill="#fff" stroke="#686868">
+        <rect x="500" y="90" width="116" height="110" rx="6"/>
+        <rect x="500" y="222" width="116" height="60" rx="6"/>
+      </g>
+      <circle class="aisix-lock-badge-l" cx="176" cy="96" r="12" fill="#fff" stroke="#686868"/>
+      <circle class="aisix-lock-badge-b1" cx="606" cy="106" r="11" fill="#fff" stroke="#686868"/>
+      <circle class="aisix-lock-badge-b2" cx="606" cy="238" r="11" fill="#fff" stroke="#686868"/>
+      <g class="aisix-lock-t-a-l">
+        <circle cx="274" cy="142" r="13" fill="#fff" stroke="#686868"/>
+        <text x="274" y="147" font-size="12" font-weight="700" text-anchor="middle" fill="#2d2d2d" font-family="Lato, 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', sans-serif">A</text>
+      </g>
+      <g class="aisix-lock-t-b-l">
+        <circle cx="274" cy="186" r="13" fill="#fff" stroke="#686868"/>
+        <text x="274" y="191" font-size="12" font-weight="700" text-anchor="middle" fill="#2d2d2d" font-family="Lato, 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', sans-serif">B</text>
+      </g>
+      <g class="aisix-lock-t-c-l">
+        <circle cx="274" cy="230" r="13" fill="#fff" stroke="#686868"/>
+        <text x="274" y="235" font-size="12" font-weight="700" text-anchor="middle" fill="#2d2d2d" font-family="Lato, 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', sans-serif">C</text>
+      </g>
+      <g class="aisix-lock-t-a-r">
+        <circle cx="556" cy="140" r="13" fill="#fff" stroke="#686868"/>
+        <text x="556" y="145" font-size="12" font-weight="700" text-anchor="middle" fill="#2d2d2d" font-family="Lato, 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', sans-serif">A</text>
+      </g>
+      <g class="aisix-lock-t-b-r">
+        <circle cx="556" cy="264" r="13" fill="#fff" stroke="#686868"/>
+        <text x="556" y="269" font-size="12" font-weight="700" text-anchor="middle" fill="#2d2d2d" font-family="Lato, 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', sans-serif">B</text>
+      </g>
+      <g class="aisix-lock-t-c-r">
+        <circle cx="556" cy="176" r="13" fill="#fff" stroke="#686868"/>
+        <text x="556" y="181" font-size="12" font-weight="700" text-anchor="middle" fill="#2d2d2d" font-family="Lato, 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', sans-serif">C</text>
+      </g>
+      <g fill="#2d2d2d" font-family="Lato, 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', sans-serif">
+        <g font-size="15" font-weight="700">
+          <text x="40" y="32">APISIX：shared dict 字典级锁</text>
+          <text x="356" y="32">AISIX：DashMap 桶级互斥</text>
+        </g>
+        <g font-size="12" font-weight="700" text-anchor="middle">
+          <text x="176" y="101">锁</text>
+          <text x="606" y="111">锁</text>
+          <text x="606" y="243">锁</text>
+        </g>
+        <g font-size="11">
+          <text x="194" y="100">字典锁</text>
+          <text x="280" y="102" font-size="10" font-weight="700" text-anchor="middle">shared dict</text>
+          <text x="508" y="106" font-size="10.5">桶 1 · 一把锁</text>
+          <text x="508" y="238" font-size="10.5">桶 2 · 一把锁</text>
+        </g>
+        <g font-size="10.5" fill="#686868">
+          <text x="52" y="68">三个不同 key 的计数请求</text>
+          <text x="368" y="68">A、C 在桶 1，B 在桶 2</text>
+        </g>
+        <g font-size="11" text-anchor="middle" fill="#686868">
+          <text x="182" y="304">锁等待不挂起协程，会占住当前 worker</text>
+          <text x="498" y="304">不同桶并行，热点桶仍串行</text>
+        </g>
+      </g>
+    </svg>
+  </div>
+  <figcaption>图 5｜计数状态的锁粒度：左侧三个 key 都要穿过同一把字典锁，只能排队通过；右侧 A、C 同桶先后通过，B 在另一个桶同时通过。动画演示的是谁在等谁，不是耗时测量。</figcaption>
+</figure>
+<p><strong>长计算：APISIX 靠插件控制单轮工作量，AISIX 单独移走了 token 估算。</strong> APISIX 的普通 Lua 和 timer 在 worker 主线程执行，不主动让出的长计算会延迟同 worker 的其他请求。AISIX 把 token 估算放进<a target="_blank" rel="noopener" href="https://github.com/api7/aisix/blob/3061a56f/crates/aisix-proxy/src/estimate_pool.rs#L1-L26">独立 OS 线程池</a>。池可用时，<a target="_blank" rel="noopener" href="https://github.com/api7/aisix/blob/3061a56f/crates/aisix-proxy/src/estimate_pool.rs#L118-L149"><code>run</code></a> 把大于 16 KiB 的估算交给线程池，请求等待结果；不超过 16 KiB 的任务仍在调用线程上算。每个池线程只有 <a target="_blank" rel="noopener" href="https://github.com/api7/aisix/blob/3061a56f/crates/aisix-proxy/src/estimate_pool.rs#L34-L41"><code>SLOTS_PER_THREAD</code></a> 指定的两个槽位，一个执行、一个排队，多出来的估算在请求侧等槽位，不会在线程池里积压。</p>
+<p>这也不是全量 offload。线程池创建失败时、流被提前中断时，都有 inline 路径；流式解析和审查规则也不会因为这个池自动获得独立 CPU。它解决的是「上游没报 usage 时，大响应的 token 估算拖住请求线程」这一类问题，占用关系见图 6。</p>
+<figure style="width: min(100%, 680px); margin: 1.5em auto;">
+  <style>
+  .aisix-cases-scroll { overflow-x: auto; }
+  .aisix-cases-scroll > svg { display: block; height: auto; min-width: 680px; }
+  @keyframes f6-sweep { 0%, 4% { transform: scaleX(0); } 92%, 100% { transform: scaleX(1); } }
+  @keyframes f6-head { 0%, 4% { transform: translateX(-600px); } 92%, 100% { transform: translateX(0); } }
+  .aisix-cases-sweep { transform-origin: left center; animation: f6-sweep 9s linear infinite !important; }
+  .aisix-cases-head { animation: f6-head 9s linear infinite !important; }
+  @media print {
+    .aisix-cases-scroll { overflow-x: visible; }
+    .aisix-cases-scroll > svg { min-width: 0; }
+    .aisix-cases-sweep, .aisix-cases-head { animation: none !important; }
+  }
+  </style>
+  <div class="aisix-cases-scroll" tabindex="0" role="region" aria-label="APISIX 与 AISIX 长计算占用时间轴的对比">
+    <svg viewBox="0 0 680 370" width="100%" role="img" aria-labelledby="aisix-cases-title aisix-cases-desc" xmlns="http://www.w3.org/2000/svg">
+      <title id="aisix-cases-title">长计算在两种执行模型里占用的时间轴</title>
+      <desc id="aisix-cases-desc">左侧 APISIX：长计算（插件逻辑、JSON 与 SSE 解析等）跑在 worker 主线程上，同线程的其他请求只能等它结束才开始；右侧 AISIX：大于 16 KiB 的 token 估算交给估算线程池，请求线程在等待期间继续处理其他请求。两侧不是同一段代码，共用同一条时间轴，比的是长计算占谁的时间。</desc>
+      <defs>
+        <clipPath id="aisix-cases-sweep-clip">
+          <rect class="aisix-cases-sweep" x="0" y="0" width="680" height="370"/>
+        </clipPath>
+      </defs>
+      <rect width="680" height="370" fill="#fff"/>
+      <rect x="40" y="44" width="284" height="306" rx="8" fill="#f7f7f7" stroke="#bdbdbd"/>
+      <rect x="356" y="44" width="284" height="306" rx="8" fill="#f7f7f7" stroke="#bdbdbd"/>
+      <g clip-path="url(#aisix-cases-sweep-clip)">
+        <g fill="#fcf1ec" stroke="#c74b1c" stroke-width="1.2">
+          <rect x="73" y="98" width="166" height="20" rx="3"/>
+          <rect x="239" y="152" width="31" height="20" rx="3"/>
+          <rect x="270" y="206" width="26" height="20" rx="3"/>
+          <rect x="384" y="98" width="26" height="20" rx="3"/>
+          <rect x="556" y="98" width="21" height="20" rx="3"/>
+          <rect x="430" y="152" width="42" height="20" rx="3"/>
+          <rect x="482" y="206" width="42" height="20" rx="3"/>
+          <rect x="410" y="260" width="146" height="20" rx="3"/>
+        </g>
+        <g fill="#efefef" stroke="#9e9e9e" stroke-width="1.2">
+          <rect x="114" y="152" width="125" height="20" rx="3"/>
+          <rect x="156" y="206" width="83" height="20" rx="3"/>
+          <rect x="410" y="98" width="146" height="20" rx="3"/>
+        </g>
+      </g>
+      <rect x="52" y="260" width="260" height="20" rx="3" fill="none" stroke="#bdbdbd" stroke-width="1.2" stroke-dasharray="5 4"/>
+      <g stroke="#686868" stroke-width="1.2" fill="none">
+        <path d="M52 294 H312" marker-end="url(#aisix-cases-arrow)"/>
+        <path d="M368 294 H628" marker-end="url(#aisix-cases-arrow)"/>
+      </g>
+      <line class="aisix-cases-head" x1="640" y1="44" x2="640" y2="350" stroke="#c74b1c" stroke-width="1.5" opacity="0.45"/>
+      <defs>
+        <marker id="aisix-cases-arrow" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="8" markerHeight="8" markerUnits="userSpaceOnUse" orient="auto">
+          <path d="M0 1 L8 4 L0 7 Z" fill="#686868"/>
+        </marker>
+      </defs>
+      <g fill="#2d2d2d" font-family="Lato, 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', sans-serif">
+        <g font-size="15" font-weight="700">
+          <text x="40" y="32">APISIX：worker 主线程执行</text>
+          <text x="356" y="32">AISIX：请求线程 + 估算池</text>
+        </g>
+        <g font-size="11.5" font-weight="700">
+          <text x="52" y="68">worker 主线程</text>
+          <text x="368" y="68">请求线程 + 估算池</text>
+        </g>
+        <g font-size="10.5" fill="#686868">
+          <text x="52" y="92">请求 A：发起长计算</text>
+          <text x="52" y="146">同 worker 的其他请求 B</text>
+          <text x="52" y="200">其他请求 C</text>
+          <text x="52" y="254">独立计算池</text>
+          <text x="368" y="92">请求 A：发起 token 估算</text>
+          <text x="368" y="146">同线程的其他请求 B</text>
+          <text x="368" y="200">其他请求 C</text>
+          <text x="368" y="254">估算线程池（每线程 2 槽）</text>
+        </g>
+        <g font-size="9.5" text-anchor="middle">
+          <text x="156" y="112" fill="#c74b1c">长计算（插件逻辑、解析）</text>
+          <text x="176" y="166" fill="#686868">等待</text>
+          <text x="197" y="220" fill="#686868">等待</text>
+          <text x="182" y="274" fill="#686868">没有这层：长计算只能在主线程</text>
+          <text x="483" y="112" fill="#686868">等估算结果</text>
+          <text x="483" y="274" fill="#c74b1c">token 估算（&gt;16 KiB）</text>
+        </g>
+        <g font-size="10" fill="#686868" text-anchor="end">
+          <text x="312" y="288">时间 →</text>
+          <text x="628" y="288">时间 →</text>
+        </g>
+        <g font-size="11" fill="#686868">
+          <text x="52" y="314">普通 Lua 和 timer 都在 worker 主线程执行</text>
+          <text x="52" y="332">不主动让出就延迟同 worker 的其他请求</text>
+          <text x="368" y="314">≤16 KiB 仍在调用线程上算</text>
+          <text x="368" y="332">池创建失败、流提前中断时走 inline</text>
+        </g>
+      </g>
+    </svg>
+  </div>
+  <figcaption>图 6｜长计算占谁的时间：两侧共用同一条时间轴，橙色是执行、灰色是等待。左边长计算跑在 worker 主线程上，其他请求跟着排队；右边把 token 估算交给线程池，请求线程在等待期间继续处理别的请求。两侧不是同一段代码，动画比的是同一时钟下的占用关系，不是耗时排名。</figcaption>
+</figure>
+<p><strong>容量管理：APISIX 要防固定字典淘汰，AISIX 要防 key 只增不减。</strong> APISIX 默认模板给 <a target="_blank" rel="noopener" href="https://github.com/apache/apisix/blob/2fd09407/apisix/cli/ngx_tpl.lua#L441-L450"><code>plugin-ai-rate-limiting</code> 和 reset-header 各 10m</a>；滑动窗口写入发生强制淘汰时，会<a target="_blank" rel="noopener" href="https://github.com/apache/apisix/blob/2fd09407/apisix/plugins/limit-count/sliding-window/store/shared-dict.lua#L42-L52">记录 <code>forcible</code> 警告</a>。AISIX 的本地 <code>DashMap</code> 没有配置固定容量，<a target="_blank" rel="noopener" href="https://github.com/api7/aisix/blob/3061a56f/crates/aisix-ratelimit/src/store/local.rs#L287-L290"><code>local_key_count</code></a> 上方直接写着 <code>Never shrinks</code>：key 的状态保留到进程生命周期结束。2.2 那些策略与维度的组合因此会沉淀成进程内存。网关把 key 数注册为 <a target="_blank" rel="noopener" href="https://github.com/api7/aisix/blob/3061a56f/crates/aisix-server/src/main.rs#L1744-L1747"><code>ratelimit_local_keys</code></a>，随 <a target="_blank" rel="noopener" href="https://github.com/api7/aisix/blob/3061a56f/crates/aisix-server/src/main.rs#L1708-L1710">Prometheus scrape</a> 暴露。这条不是 AISIX 的单纯优势：问题从「固定空间可能挤掉有效计数」换成了「key 基数持续增长」，两个方向见图 7。</p>
+<figure style="width: min(100%, 680px); margin: 1.5em auto;">
+  <style>
+  .aisix-capacity-scroll { overflow-x: auto; }
+  .aisix-capacity-scroll > svg { display: block; height: auto; min-width: 680px; }
+  @keyframes f7-old { 0% { opacity: 0; transform: translateX(0); } 6%, 46% { opacity: 1; transform: translateX(0); } 64%, 100% { opacity: 0; transform: translateX(-60px); } }
+  @keyframes f7-new { 0%, 56% { opacity: 0; } 66%, 94% { opacity: 1; } 100% { opacity: 0; } }
+  @keyframes f7-badge { 0%, 48% { opacity: 1; } 52%, 60% { opacity: 0.3; } 66%, 100% { opacity: 1; } }
+  @keyframes f7-row4 { 0%, 44% { opacity: 0; transform: translateY(6px); } 54%, 93% { opacity: 1; transform: none; } 100% { opacity: 0; transform: translateY(6px); } }
+  @keyframes f7-row5 { 0%, 56% { opacity: 0; transform: translateY(6px); } 66%, 93% { opacity: 1; transform: none; } 100% { opacity: 0; transform: translateY(6px); } }
+  .aisix-capacity-old { opacity: 0; animation: f7-old 10s linear infinite !important; }
+  .aisix-capacity-new { animation: f7-new 10s linear infinite !important; }
+  .aisix-capacity-badge { animation: f7-badge 10s linear infinite !important; }
+  .aisix-capacity-row4 { animation: f7-row4 10s linear infinite !important; }
+  .aisix-capacity-row5 { animation: f7-row5 10s linear infinite !important; }
+  @media print {
+    .aisix-capacity-scroll { overflow-x: visible; }
+    .aisix-capacity-scroll > svg { min-width: 0; }
+    .aisix-capacity-old, .aisix-capacity-new, .aisix-capacity-badge, .aisix-capacity-row4, .aisix-capacity-row5 { animation: none !important; }
+  }
+  </style>
+  <div class="aisix-capacity-scroll" tabindex="0" role="region" aria-label="APISIX 固定字典淘汰与 AISIX key 只增不减的对比">
+    <svg viewBox="0 0 680 360" width="100%" role="img" aria-labelledby="aisix-capacity-title aisix-capacity-desc" xmlns="http://www.w3.org/2000/svg">
+      <title id="aisix-capacity-title">APISIX 固定字典的强制淘汰与 AISIX key 只增不减</title>
+      <desc id="aisix-capacity-desc">左侧 APISIX 的 shared dict 容量固定，新 key 写满时挤掉有效计数并记录 forcible 警告；右侧 AISIX 的本地 DashMap 没有配置固定容量，key 状态一直保留，行数随时间往下长，直到进程结束。</desc>
+      <rect width="680" height="360" fill="#fff"/>
+      <rect x="40" y="44" width="284" height="296" rx="8" fill="#f7f7f7" stroke="#bdbdbd"/>
+      <rect x="356" y="44" width="284" height="296" rx="8" fill="#f7f7f7" stroke="#bdbdbd"/>
+      <g fill="#fff" stroke="#9e9e9e" stroke-width="1.2">
+        <rect x="52" y="84" width="58" height="34" rx="3"/>
+        <rect x="116" y="84" width="58" height="34" rx="3"/>
+        <rect x="180" y="84" width="58" height="34" rx="3"/>
+        <rect x="244" y="84" width="58" height="34" rx="3"/>
+        <rect x="52" y="124" width="58" height="34" rx="3"/>
+        <rect x="116" y="124" width="58" height="34" rx="3"/>
+        <rect x="180" y="124" width="58" height="34" rx="3"/>
+        <rect x="244" y="124" width="58" height="34" rx="3"/>
+        <rect x="52" y="164" width="58" height="34" rx="3"/>
+        <rect x="116" y="164" width="58" height="34" rx="3"/>
+        <rect x="180" y="164" width="58" height="34" rx="3"/>
+        <rect x="244" y="164" width="58" height="34" rx="3"/>
+        <rect x="368" y="84" width="58" height="34" rx="3"/>
+        <rect x="432" y="84" width="58" height="34" rx="3"/>
+        <rect x="496" y="84" width="58" height="34" rx="3"/>
+        <rect x="560" y="84" width="58" height="34" rx="3"/>
+        <rect x="368" y="124" width="58" height="34" rx="3"/>
+        <rect x="432" y="124" width="58" height="34" rx="3"/>
+        <rect x="496" y="124" width="58" height="34" rx="3"/>
+        <rect x="560" y="124" width="58" height="34" rx="3"/>
+        <rect x="368" y="164" width="58" height="34" rx="3"/>
+        <rect x="432" y="164" width="58" height="34" rx="3"/>
+        <rect x="496" y="164" width="58" height="34" rx="3"/>
+        <rect x="560" y="164" width="58" height="34" rx="3"/>
+      </g>
+      <path d="M368 206 H618" fill="none" stroke="#bdbdbd" stroke-width="1.2" stroke-dasharray="5 4"/>
+      <rect x="446" y="200" width="94" height="13" fill="#f7f7f7"/>
+      <g class="aisix-capacity-row4" fill="#fff" stroke="#9e9e9e" stroke-width="1.2">
+        <rect x="368" y="214" width="58" height="34" rx="3"/>
+        <rect x="432" y="214" width="58" height="34" rx="3"/>
+        <rect x="496" y="214" width="58" height="34" rx="3"/>
+        <rect x="560" y="214" width="58" height="34" rx="3"/>
+      </g>
+      <g class="aisix-capacity-row5" fill="#fff" stroke="#9e9e9e" stroke-width="1.2">
+        <rect x="368" y="254" width="58" height="34" rx="3"/>
+        <rect x="432" y="254" width="58" height="34" rx="3"/>
+        <rect x="496" y="254" width="58" height="34" rx="3"/>
+        <rect x="560" y="254" width="58" height="34" rx="3"/>
+      </g>
+      <g class="aisix-capacity-old" opacity="0">
+        <rect x="52" y="84" width="58" height="34" rx="3" fill="#fcf1ec" stroke="#c74b1c" stroke-width="1.4"/>
+        <text x="81" y="105" font-size="9.5" text-anchor="middle" fill="#c74b1c" font-family="Lato, 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', sans-serif">旧 key</text>
+      </g>
+      <g class="aisix-capacity-new">
+        <rect x="52" y="84" width="58" height="34" rx="3" fill="#fff" stroke="#686868" stroke-width="1.4"/>
+        <text x="81" y="105" font-size="9.5" text-anchor="middle" fill="#2d2d2d" font-family="Lato, 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', sans-serif">新 key</text>
+      </g>
+      <g class="aisix-capacity-badge">
+        <rect x="52" y="236" width="96" height="26" rx="13" fill="#fcf1ec" stroke="#c74b1c" stroke-width="1.4"/>
+        <text x="100" y="253" font-size="10.5" text-anchor="middle" fill="#c74b1c" font-family="Lato, 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', sans-serif">forcible 警告</text>
+      </g>
+      <g fill="#2d2d2d" font-family="Lato, 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', sans-serif">
+        <g font-size="15" font-weight="700">
+          <text x="40" y="32">APISIX：固定容量，写满就淘汰</text>
+          <text x="356" y="32">AISIX：key 只增不减</text>
+        </g>
+        <g font-size="11.5" font-weight="700">
+          <text x="52" y="68">shared dict（默认 10m）</text>
+          <text x="368" y="68">本地 DashMap（无固定容量）</text>
+        </g>
+        <g font-size="10.5" fill="#686868">
+          <text x="52" y="216">每个 key 一份计数状态</text>
+          <text x="493" y="210" text-anchor="middle">没有固定上限</text>
+        </g>
+        <g font-size="11" fill="#686868">
+          <text x="52" y="314">写满触发强制淘汰，挤掉有效计数</text>
+          <text x="52" y="332">问题：固定空间可能挤掉有效计数</text>
+          <text x="368" y="314">key 状态保留到进程生命周期结束</text>
+          <text x="368" y="332">问题换成 key 基数持续增长</text>
+        </g>
+      </g>
+    </svg>
+  </div>
+  <figcaption>图 7｜容量管理的两个方向：左侧固定容量写满就淘汰，有效计数被挤掉并记 forcible 警告；右侧没有固定容量，key 一直往下长，到进程结束才释放。两边都是取舍，不构成优劣判断。</figcaption>
+</figure>
+<p>还有两条边界不能省。<strong>多线程不等于租户隔离。</strong> 估算池<a target="_blank" rel="noopener" href="https://github.com/api7/aisix/blob/3061a56f/crates/aisix-proxy/src/estimate_pool.rs#L54-L60">按 proxy worker 数建池</a>，槽位全局共享，不按 <code>api_key</code> 或 <code>team</code> 预留 CPU；强隔离仍然要拆实例或加外部资源配额。</p>
+<p><strong>进程内共享不等于集群共享。</strong> 本地计数<a target="_blank" rel="noopener" href="https://github.com/api7/aisix/blob/3061a56f/crates/aisix-ratelimit/src/store/local.rs#L1-L8">按副本各自保存</a>，N 个副本会把额度放大 N 倍；<code>ArcSwap</code> 也只解决进程内换快照，跨副本仍有 watch 传播窗口。</p>
+<p>这一节是机制对照，不是性能排名。锁粒度更小可能被热点桶抵消，独立估算池也引入了排队。是否迁移要用实际限流桶基数、响应大小和 worker / 线程数比较尾延迟与内存，不能只看「Rust 多线程」这个标签。</p>
+<h3 id="1-5-故障案例对照：流式刷新与指标维护">1.5 故障案例对照：流式刷新与指标维护</h3>
+<p><a href="/one-upgrade-two-independent-bugs-api7-gateway.html">《一次升级引出两个独立缺陷：API7 AI 网关流式 500 与低流量 CPU 打满排查》</a>可以用来检验上面的机制差异，但先要划清版本边界。流式 500 出现在 API7 3.9.19-patch.1；本文 APISIX 基线的 flush thread 已把 <code>nothing to flush</code> 单列为可容忍结果，只有<a target="_blank" rel="noopener" href="https://github.com/apache/apisix/blob/2fd09407/apisix/plugins/ai-providers/base.lua#L523-L531">其他 flush 错误</a>才写入 <code>flush_err</code>，不会再把这个返回值当成断连。高 CPU 来自 <code>nginx-lua-prometheus-api7</code> 1.0.0-1 的索引同步回归；基线声明的依赖是 <a target="_blank" rel="noopener" href="https://github.com/apache/apisix/blob/2fd09407/apisix-master-0.rockspec#L58">1.1.1-1</a>，不是事故版本。所以这两个案例不是「AISIX 修复了 APISIX 现行缺陷」的证据。</p>
+<p><strong>流式刷新：AISIX 的 chat 路径没有旧案例那条误判链。</strong> 旧链是「SSE 分片暂存 → 后台定时 <code>ngx.flush(false)</code> → 返回 <code>nothing to flush</code> → 误判断连并停止读上游」。AISIX 把 <code>sse_stream</code> 交给 <a target="_blank" rel="noopener" href="https://github.com/api7/aisix/blob/3061a56f/crates/aisix-proxy/src/chat.rs#L2629-L2634"><code>Sse::new</code></a> 生成响应，保活是 response 上可选的 <code>KeepAlive</code>；客户端取消后的用量记录由 <a target="_blank" rel="noopener" href="https://github.com/api7/aisix/blob/3061a56f/crates/aisix-proxy/src/lib.rs#L845-L899">response body 的 <code>Drop</code> guard</a> 兜底。这里没有「根据一次空 flush 推断客户端断开」这一步。</p>
+<p>这只排除同一触发链，不排除其他流式缺陷。上游停顿、审查缓冲、客户端慢读或中途断开仍要用原始分片和时序做回归；200 已提交后，中途失败也不能换成另一个上游重试。</p>
+<p><strong>指标维护：AISIX 换掉的是跨 worker 索引同步，不是基数成本。</strong> 旧故障里，每个 worker 的本地 <code>KeyIndex</code> 发现全局 <code>delete_count</code> 变化后，会扫描历史槽位；循环里的 shared dict <code>get</code> / <code>ttl</code> 又反复争锁。APISIX 基线仍由<a target="_blank" rel="noopener" href="https://github.com/apache/apisix/blob/2fd09407/apisix/plugins/prometheus/exporter.lua#L533-L564">当前插件实现</a>把带 <code>expire</code> 的指标放进 <code>prometheus-metrics</code> shared dict，升级时要核对实际依赖版本和回归用例。AISIX 的 <a target="_blank" rel="noopener" href="https://github.com/api7/aisix/blob/3061a56f/crates/aisix-obs/src/metrics.rs#L26-L29"><code>Metrics</code></a> 由 <code>Arc</code> 共享，recorder 按 generation 缓存<a target="_blank" rel="noopener" href="https://github.com/api7/aisix/blob/3061a56f/crates/aisix-obs/src/prometheus.rs#L325-L376">注册 series 的快照</a>。这套实现没有「各 worker 因删除计数失配而重扫共享历史槽位」的同步链。</p>
+<p>抓取也不是免费。每次 scrape，网关都要把内存里的计数器渲染成 Prometheus 拉取的文本，这步格式化本身要花 CPU。APISIX 把这一步挪出抓取路径：privileged agent 的后台 timer 周期跑 <a target="_blank" rel="noopener" href="https://github.com/apache/apisix/blob/2fd09407/apisix/plugins/prometheus/exporter.lua#L1272-L1296"><code>exporter_timer</code></a>，<a target="_blank" rel="noopener" href="https://github.com/apache/apisix/blob/2fd09407/apisix/plugins/prometheus/exporter.lua#L1204-L1208"><code>collect</code></a> 收集并渲染成文本写进 <code>prometheus-cache</code> shared dict，抓取时 <a target="_blank" rel="noopener" href="https://github.com/apache/apisix/blob/2fd09407/apisix/plugins/prometheus/exporter.lua#L1344-L1352"><code>get_cached_metrics</code></a> 只读缓存返回，上一轮没跑完就跳过本轮。AISIX 是抓取触发渲染，用信号量把渲染限制为<a target="_blank" rel="noopener" href="https://github.com/api7/aisix/blob/3061a56f/crates/aisix-obs/src/scrape.rs#L34-L48">一次一个 scrape</a>，再把渲染交给 <a target="_blank" rel="noopener" href="https://github.com/api7/aisix/blob/3061a56f/crates/aisix-obs/src/scrape.rs#L51-L98">blocking thread 并降低调度优先级</a>。这些措施省掉的东西各不相同：APISIX 的抓取只读缓存，省掉的是每次抓取的重复渲染；AISIX 降的是调度干扰——渲染在低优先级线程上，不占请求所在的异步线程，争 CPU 时排在请求后面。两边都省不掉序列总量——总工作量仍随注册 series（指标名加一组标签值的组合）增长，两种触发方式见图 8。</p>
+<p>标签这侧是另一半：主要请求和用量标签取自<a target="_blank" rel="noopener" href="https://github.com/api7/aisix/blob/3061a56f/crates/aisix-obs/src/metric_labels.rs#L34-L50">路由模板、固定枚举和已配置资源</a>，而不是客户端传入的任意值，客户端改参数造不出新 series；但配置资源本身也可以很多。</p>
+<figure style="width: min(100%, 680px); margin: 1.5em auto;">
+  <style>
+  .aisix-scrape-scroll { overflow-x: auto; }
+  .aisix-scrape-scroll > svg { display: block; height: auto; min-width: 680px; }
+  @keyframes f8-sweep { 0%, 4% { transform: scaleX(0); } 92%, 100% { transform: scaleX(1); } }
+  @keyframes f8-head { 0%, 4% { transform: translateX(-600px); } 92%, 100% { transform: translateX(0); } }
+  .aisix-scrape-sweep { transform-origin: left center; animation: f8-sweep 9s linear infinite !important; }
+  .aisix-scrape-head { animation: f8-head 9s linear infinite !important; }
+  @media print {
+    .aisix-scrape-scroll { overflow-x: visible; }
+    .aisix-scrape-scroll > svg { min-width: 0; }
+    .aisix-scrape-sweep, .aisix-scrape-head { animation: none !important; }
+  }
+  </style>
+  <div class="aisix-scrape-scroll" tabindex="0" role="region" aria-label="APISIX 与 AISIX 抓取渲染的触发方式对比">
+    <svg viewBox="0 0 680 338" width="100%" role="img" aria-labelledby="aisix-scrape-title aisix-scrape-desc" xmlns="http://www.w3.org/2000/svg">
+      <title id="aisix-scrape-title">APISIX 预渲染缓存与 AISIX 抓取时渲染的触发方式</title>
+      <desc id="aisix-scrape-desc">左侧 APISIX：抓取到达时只读 prometheus-cache 返回，两个抓取可以同时读；后台 timer 周期渲染，与抓取互不触发。右侧 AISIX：抓取到达才触发渲染，信号量让三个抓取依次渲染，第二个和第三个先等待再渲染，渲染在低优先级线程上，async runtime 的请求继续处理。两侧共用同一条时间轴。</desc>
+      <defs>
+        <marker id="aisix-scrape-arrow" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="8" markerHeight="8" markerUnits="userSpaceOnUse" orient="auto">
+          <path d="M0 1 L8 4 L0 7 Z" fill="#686868"/>
+        </marker>
+        <clipPath id="aisix-scrape-sweep-clip">
+          <rect class="aisix-scrape-sweep" x="0" y="0" width="680" height="338"/>
+        </clipPath>
+      </defs>
+      <rect width="680" height="338" fill="#fff"/>
+      <rect x="40" y="44" width="284" height="278" rx="8" fill="#f7f7f7" stroke="#bdbdbd"/>
+      <rect x="356" y="44" width="284" height="278" rx="8" fill="#f7f7f7" stroke="#bdbdbd"/>
+      <g clip-path="url(#aisix-scrape-sweep-clip)">
+        <g fill="#fff" stroke="#686868" stroke-width="1.2">
+          <rect x="70" y="98" width="40" height="20" rx="3"/>
+          <rect x="90" y="152" width="40" height="20" rx="3"/>
+          <rect x="190" y="206" width="40" height="20" rx="3"/>
+        </g>
+        <g fill="#efefef" stroke="#9e9e9e" stroke-width="1.2">
+          <rect x="406" y="152" width="50" height="20" rx="3"/>
+          <rect x="506" y="206" width="20" height="20" rx="3"/>
+        </g>
+        <g fill="#fcf1ec" stroke="#c74b1c" stroke-width="1.2">
+          <rect x="386" y="98" width="70" height="20" rx="3"/>
+          <rect x="456" y="152" width="70" height="20" rx="3"/>
+          <rect x="526" y="206" width="70" height="20" rx="3"/>
+          <rect x="52" y="260" width="60" height="20" rx="3"/>
+          <rect x="152" y="260" width="60" height="20" rx="3"/>
+          <rect x="252" y="260" width="60" height="20" rx="3"/>
+          <rect x="368" y="260" width="20" height="20" rx="3"/>
+          <rect x="400" y="260" width="20" height="20" rx="3"/>
+          <rect x="432" y="260" width="20" height="20" rx="3"/>
+          <rect x="464" y="260" width="20" height="20" rx="3"/>
+          <rect x="496" y="260" width="20" height="20" rx="3"/>
+          <rect x="528" y="260" width="20" height="20" rx="3"/>
+          <rect x="560" y="260" width="20" height="20" rx="3"/>
+          <rect x="592" y="260" width="20" height="20" rx="3"/>
+        </g>
+      </g>
+      <g stroke="#686868" stroke-width="1.2" fill="none">
+        <path d="M52 306 H312" marker-end="url(#aisix-scrape-arrow)"/>
+        <path d="M368 306 H628" marker-end="url(#aisix-scrape-arrow)"/>
+      </g>
+      <line class="aisix-scrape-head" x1="640" y1="44" x2="640" y2="322" stroke="#c74b1c" stroke-width="1.5" opacity="0.45"/>
+      <g fill="#2d2d2d" font-family="Lato, 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', sans-serif">
+        <g font-size="15" font-weight="700">
+          <text x="40" y="32">APISIX：预渲染 + 缓存</text>
+          <text x="356" y="32">AISIX：按需渲染 + 信号量</text>
+        </g>
+        <g font-size="11" fill="#686868" text-anchor="middle">
+          <text x="182" y="68">抓取只读 prometheus-cache，timer 周期预渲染</text>
+          <text x="498" y="68">抓取触发渲染；信号量一次一个，低优先级</text>
+        </g>
+        <g font-size="10.5" fill="#686868">
+          <text x="52" y="92">抓取 1</text>
+          <text x="52" y="146">抓取 2</text>
+          <text x="52" y="200">抓取 3</text>
+          <text x="52" y="254">后台 timer：周期渲染</text>
+          <text x="368" y="92">抓取 1</text>
+          <text x="368" y="146">抓取 2</text>
+          <text x="368" y="200">抓取 3</text>
+          <text x="368" y="254">async runtime：请求继续</text>
+        </g>
+        <g font-size="9" text-anchor="middle" fill="#686868">
+          <text x="90" y="112">读缓存</text>
+          <text x="110" y="166">读缓存</text>
+          <text x="210" y="220">读缓存</text>
+          <text x="431" y="166">等待</text>
+          <text x="516" y="220">等</text>
+        </g>
+        <g font-size="9.5" text-anchor="middle" fill="#c74b1c">
+          <text x="421" y="112">渲染</text>
+          <text x="491" y="166">渲染</text>
+          <text x="561" y="220">渲染</text>
+          <text x="82" y="274">渲染</text>
+          <text x="182" y="274">渲染</text>
+          <text x="282" y="274">渲染</text>
+        </g>
+        <g font-size="10" fill="#686868" text-anchor="end">
+          <text x="312" y="300">时间 →</text>
+          <text x="628" y="300">时间 →</text>
+        </g>
+      </g>
+    </svg>
+  </div>
+  <figcaption>图 8｜抓取渲染的触发方式：左侧 APISIX 后台 timer 预渲染进缓存，抓取只读缓存，渲染与抓取互不触发；右侧 AISIX 抓取到达才触发渲染，信号量让三个抓取依次排队，渲染在低优先级线程上，async runtime 的请求继续处理。白色块是左侧的抓取事件，橙色是渲染，灰色是等待，右侧底部一排是继续处理的请求。两侧共用时间轴，演示触发与排队关系，不表示耗时。</figcaption>
+</figure>
+<p>还有两条容量边界。<a target="_blank" rel="noopener" href="https://github.com/api7/aisix/blob/3061a56f/crates/aisix-obs/src/metrics.rs#L921-L939"><code>WORKER_CACHE_CAPACITY</code></a> 的 1024 限制的是每线程句柄缓存，不是整个指标 registry；counters 和 histograms 也<a target="_blank" rel="noopener" href="https://github.com/api7/aisix/blob/3061a56f/crates/aisix-obs/src/metrics.rs#L773-L803">不做 idle 退休</a>。改名、资源组合增长和长期运行仍可能留下更多 series。实际观察 <code>aisix_component_entries{component=&quot;metric_series&quot;}</code>；这个读数由 <a target="_blank" rel="noopener" href="https://github.com/api7/aisix/blob/3061a56f/crates/aisix-obs/src/metrics.rs#L1280-L1337"><code>sync_memory</code></a> 注册。应把它和进程内存、抓取耗时、请求尾延迟放在一起看。低 QPS 本身不能保证低指标成本。</p>
+<p>这两个案例不增加第二节的迁移理由，只增加第四节的验收项：一边验证流式状态判断，一边验证指标状态长期积累的成本。</p>
+<h3 id="1-6-运行时复盘对照：取消、调度、编解码与背压">1.6 运行时复盘对照：取消、调度、编解码与背压</h3>
+<p>另一篇<a href="/runtime-behavior-blind-spots-an-ai-assisted-post-mortem-on-api7-ai-gateway-cpu-saturation-bugs.html">《运行时行为盲区》</a>把 CPU 饱和拆成取消传播、调度公平、单位工作成本、flush 与背压，对应 APISIX PR #13254、#13255、#13356、#13377、#13391；下面资源上界用到的两项配置来自 #13250。这些修复提交都已进入本文 APISIX 基线，所以下面比较的是修复后的 <code>2fd09407</code>，不是事故版本。</p>
+<p><strong>取消传播：APISIX 基线靠输出错误进入清理，AISIX chat 靠 response body 的所有权链 Drop。</strong> APISIX 的下游输出失败会进入 <a target="_blank" rel="noopener" href="https://github.com/apache/apisix/blob/2fd09407/apisix/plugins/ai-providers/base.lua#L752-L780"><code>abort_on_disconnect</code></a>，后者 kill flush thread 并<a target="_blank" rel="noopener" href="https://github.com/apache/apisix/blob/2fd09407/apisix/plugins/ai-providers/base.lua#L541-L557">关闭 <code>res._httpc</code></a>。异步 <code>flush_err</code> 的检查点在主循环<a target="_blank" rel="noopener" href="https://github.com/apache/apisix/blob/2fd09407/apisix/plugins/ai-providers/base.lua#L562-L568">下一次 <code>body_reader()</code> 之前</a>，上游停顿时不能保证立即清理。AISIX 的 <a target="_blank" rel="noopener" href="https://github.com/api7/aisix/blob/3061a56f/crates/aisix-proxy/src/lib.rs#L883-L898"><code>TelemetryBody::drop</code></a> 先释放内层 body；chat 生成器持有上游流，并只在消费者继续拉取时执行 <a target="_blank" rel="noopener" href="https://github.com/api7/aisix/blob/3061a56f/crates/aisix-proxy/src/chat.rs#L6515"><code>upstream.next().await</code></a>。这条 RAII 链（出了作用域自动释放资源）能回收网关持有的流对象，但不能证明 provider 收到了主动取消、对端立即停止生成或 TCP/TLS 立即关闭。usage 是否记录和上游是否停止都要在验收时单独确认，两侧触发与清理的先后见图 9。</p>
+<figure style="width: min(100%, 680px); margin: 1.5em auto;">
+  <style>
+  .aisix-drop-scroll { overflow-x: auto; }
+  .aisix-drop-scroll > svg { display: block; height: auto; min-width: 680px; }
+  @keyframes f9-s1 { 0%, 10% { opacity: 0; transform: translateY(4px); } 14%, 95% { opacity: 1; transform: none; } 100% { opacity: 0; } }
+  @keyframes f9-s2 { 0%, 32% { opacity: 0; transform: translateY(4px); } 36%, 95% { opacity: 1; transform: none; } 100% { opacity: 0; } }
+  @keyframes f9-s3 { 0%, 54% { opacity: 0; transform: translateY(4px); } 58%, 95% { opacity: 1; transform: none; } 100% { opacity: 0; } }
+  @keyframes f9-s4 { 0%, 76% { opacity: 0; transform: translateY(4px); } 80%, 95% { opacity: 1; transform: none; } 100% { opacity: 0; } }
+  .aisix-drop-s1 { animation: f9-s1 9s linear infinite !important; }
+  .aisix-drop-s2 { animation: f9-s2 9s linear infinite !important; }
+  .aisix-drop-s3 { animation: f9-s3 9s linear infinite !important; }
+  .aisix-drop-s4 { animation: f9-s4 9s linear infinite !important; }
+  @media print {
+    .aisix-drop-scroll { overflow-x: visible; }
+    .aisix-drop-scroll > svg { min-width: 0; }
+    .aisix-drop-s1, .aisix-drop-s2, .aisix-drop-s3, .aisix-drop-s4 { animation: none !important; }
+  }
+  </style>
+  <div class="aisix-drop-scroll" tabindex="0" role="region" aria-label="APISIX 与 AISIX 取消传播的清理路径对比">
+    <svg viewBox="0 0 680 340" width="100%" role="img" aria-labelledby="aisix-drop-title aisix-drop-desc" xmlns="http://www.w3.org/2000/svg">
+      <title id="aisix-drop-title">取消传播后两侧的清理路径</title>
+      <desc id="aisix-drop-desc">左侧 APISIX：下游输出失败进入 abort_on_disconnect，要等下一次 body_reader 的检查点才执行清理，然后 kill flush thread、关闭 res._httpc；上游是否停止是验收项。右侧 AISIX：消费者停止拉取后沿所有权链 Drop，先释放内层 body，再回收网关持有的流对象；provider 是否收到取消不能证明。两侧按同一顺序出现，演示先后关系。</desc>
+      <defs>
+        <marker id="aisix-drop-arrow" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="8" markerHeight="8" markerUnits="userSpaceOnUse" orient="auto">
+          <path d="M0 1 L8 4 L0 7 Z" fill="#686868"/>
+        </marker>
+      </defs>
+      <rect width="680" height="340" fill="#fff"/>
+      <rect x="40" y="44" width="284" height="280" rx="8" fill="#f7f7f7" stroke="#bdbdbd"/>
+      <rect x="356" y="44" width="284" height="280" rx="8" fill="#f7f7f7" stroke="#bdbdbd"/>
+      <g fill="#fff" stroke="#686868" stroke-width="1.2">
+        <rect x="64" y="100" width="72" height="30" rx="6"/>
+        <rect x="152" y="100" width="84" height="30" rx="6"/>
+        <rect x="252" y="100" width="64" height="30" rx="6"/>
+        <rect x="380" y="100" width="72" height="30" rx="6"/>
+        <rect x="468" y="100" width="84" height="30" rx="6"/>
+        <rect x="568" y="100" width="68" height="30" rx="6"/>
+      </g>
+      <g stroke="#686868" stroke-width="1.2" fill="none">
+        <path d="M138 115 H148" marker-end="url(#aisix-drop-arrow)"/>
+        <path d="M238 115 H248" marker-end="url(#aisix-drop-arrow)"/>
+        <path d="M454 115 H464" marker-end="url(#aisix-drop-arrow)"/>
+        <path d="M554 115 H564" marker-end="url(#aisix-drop-arrow)"/>
+        <path d="M52 148 V300" marker-end="url(#aisix-drop-arrow)"/>
+        <path d="M368 148 V300" marker-end="url(#aisix-drop-arrow)"/>
+      </g>
+      <g fill="#2d2d2d" font-family="Lato, 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', sans-serif">
+        <g font-size="15" font-weight="700">
+          <text x="40" y="32">APISIX：输出错误进入清理</text>
+          <text x="356" y="32">AISIX：所有权链 Drop</text>
+        </g>
+        <g font-size="11" fill="#686868" text-anchor="middle">
+          <text x="182" y="64">检查点在下一次 body_reader 之前</text>
+          <text x="182" y="78">上游停顿时不能保证立即清理</text>
+          <text x="498" y="64">消费者停止拉取，Drop 沿所有权链回收</text>
+          <text x="498" y="78">provider 是否收到取消：不能证明</text>
+        </g>
+        <g font-size="11.5" font-weight="700" text-anchor="middle">
+          <text x="100" y="120">下游</text>
+          <text x="194" y="120">网关</text>
+          <text x="284" y="120">上游</text>
+          <text x="416" y="120">消费者</text>
+          <text x="510" y="120">网关</text>
+          <text x="602" y="120" font-size="11">provider</text>
+        </g>
+        <g class="aisix-drop-s1" font-size="10.5">
+          <rect x="64" y="152" width="240" height="30" rx="6" fill="#fcf1ec" stroke="#c74b1c" stroke-width="1.2"/>
+          <rect x="380" y="152" width="240" height="30" rx="6" fill="#fcf1ec" stroke="#c74b1c" stroke-width="1.2"/>
+          <text x="76" y="171">下游输出失败，进入 abort_on_disconnect</text>
+          <text x="392" y="171">消费者停止拉取</text>
+        </g>
+        <g class="aisix-drop-s2" font-size="10.5">
+          <rect x="64" y="196" width="240" height="30" rx="6" fill="#efefef" stroke="#9e9e9e" stroke-width="1.2"/>
+          <rect x="380" y="196" width="240" height="30" rx="6" fill="#fcf1ec" stroke="#c74b1c" stroke-width="1.2"/>
+          <text x="76" y="215">检查点：下一次 body_reader() 之前</text>
+          <text x="392" y="215">TelemetryBody::drop 释放内层 body</text>
+        </g>
+        <g class="aisix-drop-s3" font-size="10.5">
+          <rect x="64" y="240" width="240" height="30" rx="6" fill="#fcf1ec" stroke="#c74b1c" stroke-width="1.2"/>
+          <rect x="380" y="240" width="240" height="30" rx="6" fill="#fcf1ec" stroke="#c74b1c" stroke-width="1.2"/>
+          <text x="76" y="259">kill flush thread · 关闭 res._httpc</text>
+          <text x="392" y="259">RAII 链回收网关持有的流对象</text>
+        </g>
+        <g class="aisix-drop-s4" font-size="10.5">
+          <rect x="64" y="284" width="240" height="30" rx="6" fill="#fff" stroke="#686868" stroke-dasharray="5 4"/>
+          <rect x="380" y="284" width="240" height="30" rx="6" fill="#fff" stroke="#686868" stroke-dasharray="5 4"/>
+          <text x="76" y="303">上游是否停止：验收项</text>
+          <text x="392" y="303">provider 是否收到取消：不能证明</text>
+        </g>
+      </g>
+    </svg>
+  </div>
+  <figcaption>图 9｜取消传播的两条清理路径：左侧 APISIX 下游输出失败后进入 abort_on_disconnect，检查点在下一次 body_reader 之前，之后才 kill flush thread、关闭 res._httpc；右侧 AISIX 沿 response body 的所有权链 Drop，先释放内层 body，再回收网关持有的流对象。虚线框是两条链都回答不了、需要另行验收的问题。动画演示的是触发与先后关系，不表示耗时，也不表示上游已停止。</figcaption>
+</figure>
+<p><strong>调度公平：显式 yield 和 Rust async 都不减少总工作量。</strong> APISIX 基线仍在每轮流式处理后执行 <a target="_blank" rel="noopener" href="https://github.com/apache/apisix/blob/2fd09407/apisix/plugins/ai-providers/base.lua#L840-L849"><code>ngx.sleep(0)</code></a>，源码明确把它列为 workaround；它能给同 worker 的其他任务运行机会，不能减少 JSON / SSE 解析量，也不能缩短单次同步解析本身。AISIX 默认 current-thread 模型已在 1.4 说明，<a target="_blank" rel="noopener" href="https://github.com/api7/aisix/blob/3061a56f/crates/aisix-provider-openai/src/bridge.rs#L943-L959">OpenAI bridge 对每个上游 SSE event 的同步解析</a>同样不会在执行中途自动让出；token 估算池不覆盖这段工作。两边都要用大响应与轻请求混跑观察 event-loop lag 和 P99，不能把「有 yield」或「用 Tokio」当成 CPU 下降的证明。</p>
+<p><strong>请求体成本：重复 decode、首次完整物化和出站 encode 是三件事。</strong> APISIX 的 <code>post_arg.*</code> 与 AI 插件可以共享请求级缓存：<a target="_blank" rel="noopener" href="https://github.com/apache/apisix/blob/2fd09407/apisix/core/request.lua#L372-L430">第一次需要 table 时完整 <code>json.decode</code></a>，后续复用 <code>_request_body_table</code>，不是每读一个字段就重新解析。AI <code>before_proxy</code> 取得这份 table 后仍会<a target="_blank" rel="noopener" href="https://github.com/apache/apisix/blob/2fd09407/apisix/plugins/ai-proxy/base.lua#L200-L225">无条件 <code>deepcopy</code></a>，这是另一项成本。需要出站 table 时会<a target="_blank" rel="noopener" href="https://github.com/apache/apisix/blob/2fd09407/apisix/plugins/ai-transport/http.lua#L110-L121">完整编码</a>；纯 passthrough 在满足条件时则可以<a target="_blank" rel="noopener" href="https://github.com/apache/apisix/blob/2fd09407/apisix/plugins/ai-proxy/base.lua#L322-L333">复用客户端原始 body</a>，但这个 fast path 不等于此前的首次 decode 和 deepcopy 也已消失。</p>
+<p><strong>局部读取 / 修改不是 AISIX chat 的现成优势。</strong> AISIX 的 chat 入口用 <a target="_blank" rel="noopener" href="https://github.com/api7/aisix/blob/3061a56f/crates/aisix-proxy/src/chat.rs#L173-L211"><code>Json&lt;ChatFormat&gt;</code></a> 完整反序列化成 typed request。OpenAI 出站虽然用<a target="_blank" rel="noopener" href="https://github.com/api7/aisix/blob/3061a56f/crates/aisix-provider-openai/src/wire.rs#L43-L177">只读借用的 wire 类型</a>少复制一部分，但仍会先构造<a target="_blank" rel="noopener" href="https://github.com/api7/aisix/blob/3061a56f/crates/aisix-provider-openai/src/bridge.rs#L439-L450">完整 <code>Value</code></a>，最后 <a target="_blank" rel="noopener" href="https://github.com/api7/aisix/blob/3061a56f/crates/aisix-gateway/src/upstream_http.rs#L447-L450"><code>serde_json::to_vec</code></a> 生成完整 bytes。仓库里确实有 <a target="_blank" rel="noopener" href="https://github.com/api7/aisix/blob/3061a56f/crates/aisix-proxy/src/json_splice.rs#L1-L21">raw JSON splice</a>，但它服务于 MCP 的<a target="_blank" rel="noopener" href="https://github.com/api7/aisix/blob/3061a56f/crates/aisix-proxy/src/mcp.rs#L1319-L1407">特定改写</a>，不在这条 chat / OpenAI bridge 主链上；独立 passthrough 路由也不能代表 typed chat。</p>
+<p>如果留在 APISIX 做 raw get / patch，合理定位是<strong>热点 fast path + 完整解析 fallback</strong>，不是全局替换。</p>
+<p><code>ai-cache</code> 仍要构造<a target="_blank" rel="noopener" href="https://github.com/apache/apisix/blob/2fd09407/apisix/plugins/ai-cache/key.lua#L59-L125">包含有效配置和消息的 canonical representation</a>，阿里云请求审查也会取得完整 table，并按配置做 <a target="_blank" rel="noopener" href="https://github.com/apache/apisix/blob/2fd09407/apisix/plugins/ai-aliyun-content-moderation.lua#L401-L470">system / turn 内容提取</a>；只优化路由或协议探测，可能只是把首次完整物化推迟到这些插件。重复 key、转义、显式 <code>null</code>、provider shaping、缓存失效和原始 body 复用都必须做语义回归。本地 Node.js 合成 benchmark 不能替代 OpenResty/LuaJIT profile，任何收益百分比都要由真实链路复测。</p>
+<p><strong>每 chunk 成本：parser 优化降低单位工作，不会让热路径消失。</strong> APISIX 基线已经在无 remainder 时避免拼接，并调用 <a target="_blank" rel="noopener" href="https://github.com/apache/apisix/blob/2fd09407/apisix/plugins/ai-providers/base.lua#L659-L680"><code>decode_buf</code></a> 一次扫描返回事件和余量；随后仍要<a target="_blank" rel="noopener" href="https://github.com/apache/apisix/blob/2fd09407/apisix/plugins/ai-providers/base.lua#L689-L743">逐事件执行目标协议解析</a>。AISIX 的 OpenAI bridge 也逐事件反序列化。源码能证明实现少了哪些扫描或分配，不能证明相同流量下谁更快；相同总字节、不同分片大小的对照实验仍不可省。</p>
+<p><strong>flush 与背压：周期输出和 demand-driven stream 是两种机制，也都不是零缓冲。</strong> APISIX 的 <a target="_blank" rel="noopener" href="https://github.com/apache/apisix/blob/2fd09407/apisix/plugins/ai-proxy/schema.lua#L382-L390"><code>streaming_flush_interval_ms</code></a> 默认 10ms，由后台线程周期 flush；它减少输出频率，但不会根据下游速度暂停上游 <code>body_reader()</code>。AISIX chat 主数据面没有另起一个持续预读的生产任务：生成器在 live-forward 的 <a target="_blank" rel="noopener" href="https://github.com/api7/aisix/blob/3061a56f/crates/aisix-proxy/src/chat.rs#L6780-L6788"><code>yield</code></a> 处暂停，下一次 poll 才继续 <code>upstream.next().await</code>，慢读最终会沿这条链形成背压。已经 yield 的帧、Hyper/TLS/socket 缓冲和 reqwest 已读字节仍可能存在；live-forward monitor 还会<a target="_blank" rel="noopener" href="https://github.com/api7/aisix/blob/3061a56f/crates/aisix-proxy/src/chat.rs#L6402-L6424">收集完整内容和 tool-call 文本</a>，不能由「没有独立生产任务」推出请求总内存有界。</p>
+<p><strong>资源上界：帧上限、审查缓冲上限和整条流的上限不能混用。</strong> APISIX 的 <a target="_blank" rel="noopener" href="https://github.com/apache/apisix/blob/2fd09407/apisix/plugins/ai-proxy/schema.lua#L358-L372"><code>max_stream_duration_ms</code> / <code>max_response_bytes</code></a> 都可配且默认无上限，实际检查位于<a target="_blank" rel="noopener" href="https://github.com/apache/apisix/blob/2fd09407/apisix/plugins/ai-providers/base.lua#L786-L838">收到并处理 chunk 之后</a>；前者不是 stalled-stream 独立定时器，后者统计上游已读字节，不是下游未发送缓冲。AISIX 的共享 SSE decoder 有<a target="_blank" rel="noopener" href="https://github.com/api7/aisix/blob/3061a56f/crates/aisix-gateway/src/sse.rs#L40-L46">单帧上限</a>，guardrail hold-back 也有<a target="_blank" rel="noopener" href="https://github.com/api7/aisix/blob/3061a56f/crates/aisix-guardrails/src/lib.rs#L747-L751">独立内容上限</a>，但这两项不能直接替代 APISIX 那两项整条流的上限配置。迁移时要逐项建立配置映射，不能只确认「有 buffer limit」。</p>
+<p>这组对照同样不增加第二节的迁移理由，只进第四节第 6、8 项的验收清单。</p>
+<h2 id="二、AISIX-解决了-APISIX-的哪些痛点">二、AISIX 解决了 APISIX 的哪些痛点</h2>
+<p>其中五个问题（2.2、2.3、2.4、2.6、2.7）在只有 1 个调用方、1 个上游密钥、1 套审查规则、1 个上游时不成立。它们要咬人，得先有一定规模：调用方一多，限流就要按调用方分桶；上游密钥一多，换密钥就要同步多处配置；审查规则一多，就要处理规则之间的冲突；副本一多，计数就要跨节点共享。另外两个与规模无关：2.1 的缓存问题只要开了缓存就存在，2.5 是两边都没有的能力。</p>
+<p>按成因分四类：</p>
+<ul>
+<li><strong>顺序和上下文没对齐</strong>（2.1 缓存、2.3 重试、2.6 审查）：APISIX 的处理链是插件按优先级拼出来的，谁先谁后、谁能看到什么上下文都取决于配置。排错了不会报错，只会漏。</li>
+<li><strong>配置模型是耦合的</strong>（2.2 限流、2.7 凭证）：一份插件配置里同时装着凭证、健康检查和额度，改一处要核三处。</li>
+<li><strong>能力缺失</strong>（2.4 选路）：没有按价格、延迟或负载排序的算法。</li>
+<li><strong>两边都缺</strong>（2.5 预算）：这一条不构成迁移理由。</li>
+</ul>
+<p>前三类 AISIX 都有对应设计，第四类迁移解决不了。2.2、2.3、2.4、2.6、2.7 每节结尾写清楚代价、现状的绕法和迁移前要确认的阈值。2.2 会用到 1.4 的进程内计数与 Redis 边界；shared dict 锁、长计算和容量管理不再在这七节重复。</p>
+<h3 id="2-1-缓存命中绕过限流，也绕过响应审查">2.1 缓存命中绕过限流，也绕过响应审查</h3>
+<p><strong>APISIX 的行为。</strong> <code>ai-cache</code>(1035) 的优先级高于 <code>ai-rate-limiting</code>(1030)，缓存命中时它先执行。命中走 <a target="_blank" rel="noopener" href="https://github.com/apache/apisix/blob/2fd09407/apisix/plugins/ai-cache.lua#L132-L149"><code>serve_hit</code></a>，这个函数直接 <code>core.response.exit(200, cached.body)</code> 结束请求，限流插件的 <code>access</code> 阶段不会再执行。</p>
+<p>请求结束后，限流插件在 <code>log</code> 阶段<a target="_blank" rel="noopener" href="https://github.com/apache/apisix/blob/2fd09407/apisix/plugins/ai-rate-limiting.lua#L412-L448">读不到 <code>ctx.ai_token_usage</code></a>，记一条 error 就返回，这次请求不计入任何额度。</p>
+<p>响应审查也不跑。<code>lua_body_filter</code> 只由 provider 回源时触发，缓存命中不回源，provider 根本没被调用过。</p>
+<p><strong>AISIX 的行为。</strong> <a target="_blank" rel="noopener" href="https://github.com/api7/aisix/blob/3061a56f/crates/aisix-proxy/src/chat.rs#L2860-L2876">缓存查找</a>在 <code>dispatch</code> 里做，这时请求级限流预留已经扣过了。</p>
+<p>命中之后，<a target="_blank" rel="noopener" href="https://github.com/api7/aisix/blob/3061a56f/crates/aisix-proxy/src/chat.rs#L2898-L2900"><code>reservation.commit_tokens(TokenCharge::NONE)</code></a> 把并发槽位释放掉，token 记 0。</p>
+<p>命中的响应照样<a target="_blank" rel="noopener" href="https://github.com/api7/aisix/blob/3061a56f/crates/aisix-proxy/src/chat.rs#L2901-L2951">过输出审查和脱敏</a>。源码注释里挂着 #448 和 #932 两个 issue，就是为这件事开的。</p>
+<p>usage 记录照发，内容是<a target="_blank" rel="noopener" href="https://github.com/api7/aisix/blob/3061a56f/crates/aisix-proxy/src/chat.rs#L3007-L3056">原始响应里的 usage</a>。原始响应没报 usage，就用网关自己的 tokenizer 估算。</p>
+<p>缓存键也不一样。APISIX 默认按 <code>route_id</code> 隔离，调用方之间要隔离，得显式打开 <a target="_blank" rel="noopener" href="https://github.com/apache/apisix/blob/2fd09407/apisix/plugins/ai-cache/key.lua#L135-L155"><code>cache_key.include_consumer</code></a>。</p>
+<p>同一条 route 上挂多个 Consumer 时，这个默认值意味着缓存是跨调用方共享的。语义层也一样：分区键用的是同一个 scope（<a target="_blank" rel="noopener" href="https://github.com/apache/apisix/blob/2fd09407/apisix/plugins/ai-cache/key.lua#L158-L161"><code>key_mod.partition</code></a>），相似提示词就能命中别人的答案。这是隔离问题，不是命中率问题。</p>
+<p>AISIX 的键由<a target="_blank" rel="noopener" href="https://github.com/api7/aisix/blob/3061a56f/crates/aisix-proxy/src/chat.rs#L2744-L2756">虚拟模型名、策略 id 和 purge generation</a> 三部分组成；策略的 <code>scope</code> 是 <code>api_key</code> 时，再加上调用方 id。客户端还能用 <code>Cache-Control</code> 干预：<code>no-cache</code> 跳过读但仍刷新缓存，<code>no-store</code> 连缓存也不写。</p>
+<p><strong>结论：命中在 AISIX 里计入请求数（RPS/RPM 已在预留时自增）、并发槽位随即释放、token 记 0、审查不漏。在 APISIX 里，命中等于这次请求没进过限流和响应审查。</strong></p>
+<p>代价有两条，只要开了缓存就存在。</p>
+<p><strong>已经超限的调用方，命中缓存时不会被拒。</strong> 限流插件在 <code>access</code> 阶段的预检是 <a target="_blank" rel="noopener" href="https://github.com/apache/apisix/blob/2fd09407/apisix/plugins/ai-rate-limiting.lua#L311-L313"><code>rate_limit(limit_conf, ctx, plugin_name, 1, true)</code></a>：<code>dry_run</code> 为真时不扣减，<a target="_blank" rel="noopener" href="https://github.com/apache/apisix/blob/2fd09407/apisix/plugins/limit-count/init.lua#L616-L651">只在剩余额度不足时拒绝</a>。缓存命中直接结束请求，这道预检不会执行。token 额度本身不会因此变少，命中不消耗上游 token；少的是这道拒绝。</p>
+<p><strong>缓存里的旧响应不受新规则约束。</strong> <code>ai-cache</code> 没有 purge 接口，源码里没有任何删除或失效路径，默认 TTL 取 <a target="_blank" rel="noopener" href="https://github.com/apache/apisix/blob/2fd09407/apisix/plugins/ai-cache.lua#L36"><code>DEFAULT_TTL</code></a>，3600 秒。改了审查规则、换了上游密钥、下架了模型，缓存里的旧响应只能等 TTL 到期。</p>
+<p>现状的绕法：缓存只开在低风险路由上，语义层的缓存干脆不开；审查规则变更时手工清 Redis。这两种绕法都能用，但都要靠人记住。</p>
+<h3 id="2-2-限流开箱只有一个维度：实例">2.2 限流开箱只有一个维度：实例</h3>
+<p><strong>APISIX 的行为。</strong> 没配 <code>rules</code> 时，<a target="_blank" rel="noopener" href="https://github.com/apache/apisix/blob/2fd09407/apisix/plugins/ai-rate-limiting.lua#L225-L261"><code>transform_limit_conf</code></a> 把 <code>key_type</code> 写死成 <code>&quot;constant&quot;</code>，计数 key 取实例名；没配 <code>instances</code> 时，key 是 <code>ai-rate-limiting#global</code>。</p>
+<p>limit-count 最终用的<a target="_blank" rel="noopener" href="https://github.com/apache/apisix/blob/2fd09407/apisix/plugins/limit-count/init.lua#L362-L390">计数键</a>是「资源 key + 配置版本 + key」。不配 <code>rules</code> 时，计数桶只跟着实例走，<a target="_blank" rel="noopener" href="https://github.com/apache/apisix/blob/2fd09407/t/plugin/ai-rate-limiting-consumer-isolation.t#L109-L110">基线自带的消费者隔离测试</a>也是给每个 Consumer 挂一份配置。</p>
+<p>配了 <code>rules</code> 就是另一套：<code>transform_limit_conf</code> <a target="_blank" rel="noopener" href="https://github.com/apache/apisix/blob/2fd09407/apisix/plugins/ai-rate-limiting.lua#L242-L243">把规则原样透传给 limit-count</a>，<code>key</code>、<code>count</code>、<code>time_window</code> 都能写成 <code>${…}</code> 模板——<a target="_blank" rel="noopener" href="https://github.com/apache/apisix/blob/2fd09407/apisix/plugins/limit-count/init.lua#L446"><code>resolve_var</code> 每个请求解析 <code>key</code></a>，<a target="_blank" rel="noopener" href="https://github.com/apache/apisix/blob/2fd09407/apisix/plugins/limit-count/init.lua#L452"><code>count</code> 走同一条路</a>，<code>${x ?? 默认值}</code> 的<a target="_blank" rel="noopener" href="https://github.com/apache/apisix/blob/2fd09407/apisix/core/utils.lua#L347-L355">默认值分支</a>也支持，<a target="_blank" rel="noopener" href="https://github.com/apache/apisix/blob/2fd09407/apisix/core/ctx.lua#L261"><code>consumer_name</code></a> 是注册过的上下文变量。一份 Route 配置就能按调用方分桶，不必每个 Consumer 复制一份。</p>
+<p>APISIX 没有并发槽位。<code>access</code> 阶段先做一次 <a target="_blank" rel="noopener" href="https://github.com/apache/apisix/blob/2fd09407/apisix/plugins/ai-rate-limiting.lua#L311-L313">dry-run 预检</a>，剩余额度不足就返回 <code>rejected_code</code>，这一步不扣减。token 是事后扣的：<code>log</code> 阶段按 <a target="_blank" rel="noopener" href="https://github.com/apache/apisix/blob/2fd09407/apisix/plugins/ai-rate-limiting.lua#L69-L83"><code>limit_strategy</code></a> 取 <code>total_tokens</code>、<code>prompt_tokens</code> 或 <code>completion_tokens</code>，也可以用 <a target="_blank" rel="noopener" href="https://github.com/apache/apisix/blob/2fd09407/apisix/plugins/ai-rate-limiting.lua#L412-L466"><code>cost_expr</code></a> 表达式算。</p>
+<p>默认 <code>policy = &quot;local&quot;</code>，计数只在单个节点内。多节点要共享，得配 Redis。</p>
+<p><strong>AISIX 的行为。</strong> 限流策略是独立资源，有两种形态：</p>
+<ul>
+<li><strong>classic</strong>：<code>scope</code> 取 <code>api_key</code> / <code>model</code> / <code>team</code> / <code>member</code> / <code>team_member</code>，<a target="_blank" rel="noopener" href="https://github.com/api7/aisix/blob/3061a56f/crates/aisix-proxy/src/quota.rs#L245-L257">按请求归属匹配</a>。</li>
+<li><strong>conditional</strong>：<code>conditions</code> + <code>group_by</code> + <code>limits</code>。桶键的格式是 <code>policy:v2:&lt;策略 id&gt;:&lt;维度&gt;=&lt;值&gt;</code>。<a target="_blank" rel="noopener" href="https://github.com/api7/aisix/blob/3061a56f/crates/aisix-proxy/src/quota.rs#L320-L348"><code>group_by</code> 按固定顺序排序</a>，所以声明顺序不影响桶。支持的维度有 <a target="_blank" rel="noopener" href="https://github.com/api7/aisix/blob/3061a56f/crates/aisix-core/src/models/policy_conditions.rs#L254-L283"><code>model</code> / <code>provider</code> / <code>provider_key</code></a>。</li>
+</ul>
+<p>扣减分两阶段。上游请求发出前，先占并发槽位，再检查并自增 RPS/RPM/RPH/RPD；TPM/TPD 只查不扣。响应结束后，按实际的 <code>prompt_tokens + completion_tokens</code> 补扣，并释放槽位。<a target="_blank" rel="noopener" href="https://github.com/api7/aisix/blob/3061a56f/crates/aisix-ratelimit/src/limiter.rs#L1-L22"><code>Reservation</code></a> 如果没走到 <code>commit_tokens</code>，会在 drop 时自己释放。</p>
+<p>闸门有两道：一道在请求进来时，一道在每个目标发请求前。<a target="_blank" rel="noopener" href="https://github.com/api7/aisix/blob/3061a56f/crates/aisix-proxy/src/quota.rs#L236-L244">只有 <code>model</code> 作用域的策略跟着目标走</a>。</p>
+<p>多副本用 Redis 共享窗口。<a target="_blank" rel="noopener" href="https://github.com/api7/aisix/blob/3061a56f/crates/aisix-ratelimit/src/store/redis.rs#L422-L441">Redis 不可达就 fail-open</a>，回落到进程内各自计数。</p>
+<p><strong>结论：按团队、成员、上游密钥分桶，在 AISIX 里是写一条策略，在 APISIX 里要么复制 N 份插件配置，要么用 <code>rules</code> 模板加自研插件拼出来。</strong></p>
+<p>走 N 份配置这条路，代价随调用方数量线性增长。N 个调用方就是 N 份 <code>ai-rate-limiting</code> 配置、N 次 etcd 写入、N 个计数键——计数键的前缀取插件挂载的父资源，挂在 Consumer 上时每个 Consumer 一个前缀。每份配置的额度都要单独核对，漏配或配错不会有任何报错。</p>
+<p>绕法之一：用通用的 <code>limit-count</code> 插件按调用方限请求数（<code>key_type: var</code>、<code>key: consumer_name</code>），token 维度只在实例级别限。调用方只要请求数没超，就能打满实例的 token 额度。</p>
+<p>绕法之二，也是我们生产环境里的做法：Route 上的 <code>ai-rate-limiting</code> 配 <code>rules</code>（<code>key</code> 写 <code>${consumer_name}</code>、<code>count</code> 写 <code>${arl_count ?? 兜底值}</code>），<code>arl_count</code> 由自研的 <code>consumer-model-limit</code> 插件在 rewrite 阶段按模型选规则写进上下文——计数桶按调用方分，额度每次请求按当前模型取。按「调用方 × 模型」限流在基线里没有现成实现，这一环靠插件机制拼出来。</p>
+<p><strong>迁移前要确认的阈值：调用方数量是否已经多到「加一个调用方要单独配一次限流」。</strong> 只有一两个调用方时，这条不成立。</p>
+<p>迁移时有个坑：请求匹配了 <code>conditions</code>，但缺某个分桶维度的值，它<a target="_blank" rel="noopener" href="https://github.com/api7/aisix/blob/3061a56f/crates/aisix-proxy/src/quota.rs#L327-L331">不进默认桶，也不受这条策略管</a>。</p>
+<h3 id="2-3-失败切换之后账对不上">2.3 失败切换之后账对不上</h3>
+<p><strong>APISIX 的行为。</strong> 上游返回 429、5xx 或 <code>fallback_http_statuses</code> 里的状态码时，<code>ai-proxy/base.lua</code> 一定会<a target="_blank" rel="noopener" href="https://github.com/apache/apisix/blob/2fd09407/apisix/plugins/ai-proxy/base.lua#L411-L431">把错误体读出来再返回</a>。是否换实例由 <code>retry_on_error</code> 决定：<a target="_blank" rel="noopener" href="https://github.com/apache/apisix/blob/2fd09407/apisix/plugins/ai-proxy-multi.lua#L939-L990"><code>fallback_strategy</code></a> 要含 <code>http_429</code> / <code>http_5xx</code>，或状态码在 <a target="_blank" rel="noopener" href="https://github.com/apache/apisix/blob/2fd09407/apisix/plugins/ai-proxy/base.lua#L54-L69"><code>fallback_http_statuses</code></a> 里，才会换实例重试。失败那次的上游错误体<a target="_blank" rel="noopener" href="https://github.com/apache/apisix/blob/2fd09407/apisix/plugins/ai-proxy-multi.lua#L981-L985">只进 <code>core.log.warn</code></a>。重试有 <code>max_retries</code> 和 <code>retry_on_failure_within_ms</code> 两道护栏。上游不给 usage 时没有 token 数，也不估算。</p>
+<p><strong>AISIX 的行为。</strong> 每次尝试发一条 usage 事件，带 <a target="_blank" rel="noopener" href="https://github.com/api7/aisix/blob/3061a56f/crates/aisix-obs/src/usage.rs#L798-L827"><code>request_id</code> + <code>attempt_index</code></a>（唯一标识一次尝试）、<code>attempt_kind</code>（<code>initial</code> / <code>retry</code> / <code>fallback</code>）、<code>attempt_model</code>（实际服务的目标）和 <code>is_final_attempt</code>——同一个 <code>request_id</code> 下只有一条为 <code>true</code>，数请求要数它而不是数尝试。上游没报 usage 时<a target="_blank" rel="noopener" href="https://github.com/api7/aisix/blob/3061a56f/crates/aisix-obs/src/usage.rs#L343-L355">用网关 tokenizer 估算并打 <code>usage_estimated</code> 标记</a>。流式切换卡在第一个 chunk：<a target="_blank" rel="noopener" href="https://github.com/api7/aisix/blob/3061a56f/crates/aisix-proxy/src/chat.rs#L1932-L1941">先在读超时内 peek 首块</a>，连接错误、错误 chunk、空流或读超时都在任何字节到达客户端之前换下一个目标；200 一旦提交，中途卡住只能终止响应。</p>
+<p><strong>结论：APISIX 一次请求只有一条用量记录，失败的那次尝试只留下一行 warn 日志，重试次数记在 <a target="_blank" rel="noopener" href="https://github.com/apache/apisix/blob/2fd09407/apisix/plugins/ai-proxy-multi.lua#L966-L973"><code>ctx.ai_retries</code></a>；AISIX 每次尝试发一条事件，用 <code>is_final_attempt</code> 数请求。</strong></p>
+<p>代价：上游返回 5xx 之后换实例重试成功的那次请求，上游可能已经对失败的那次尝试计过费，而网关侧没有它的 usage。429 和 5xx 分支直接返回状态码和错误体，走不到<a target="_blank" rel="noopener" href="https://github.com/apache/apisix/blob/2fd09407/apisix/plugins/ai-providers/base.lua#L411-L424">写 <code>ctx.ai_token_usage</code> 的地方</a>。对账只能去解析网关日志。</p>
+<p>现状的绕法：把 <code>ai-proxy-multi</code> 的 warn 日志收进日志系统，再和上游账单对。这条链路能跑，但它是日志解析，不是事件。</p>
+<p><strong>迁移前要确认的阈值：上游是否经常返回 429/5xx，且需要按尝试核对用量。</strong> 一次请求只打一个上游、上游稳定时，这条不成立。</p>
+<h3 id="2-4-选路没有成本和延迟维度">2.4 选路没有成本和延迟维度</h3>
+<p><strong>APISIX 的行为。</strong> 单实例直接取；多实例走 balancer，算法枚举是 <a target="_blank" rel="noopener" href="https://github.com/apache/apisix/blob/2fd09407/apisix/plugins/ai-proxy/schema.lua#L405-L437"><code>roundrobin</code>（默认）/ <code>chash</code> / <code>semantic</code></a>，实例上还有 <a target="_blank" rel="noopener" href="https://github.com/apache/apisix/blob/2fd09407/apisix/plugins/ai-proxy/schema.lua#L189-L197"><code>priority</code> 和 <code>weight</code></a>。<code>chash</code> 的 <code>hash_on</code> 可以取 <code>consumer</code>，能按调用方做一致性哈希；<a target="_blank" rel="noopener" href="https://github.com/apache/apisix/blob/2fd09407/apisix/plugins/ai-proxy-multi.lua#L820-L907"><code>semantic</code> 用 embedding 打分加每实例阈值</a>，但它<a target="_blank" rel="noopener" href="https://github.com/apache/apisix/blob/2fd09407/apisix/plugins/ai-proxy/schema.lua#L411-L418">不参与健康检查和重试</a>——选中的实例失败就直接返回给客户端。健康检查和可选的<a target="_blank" rel="noopener" href="https://github.com/apache/apisix/blob/2fd09407/apisix/plugins/ai-proxy-multi.lua#L640-L706">「跳过已限流实例」</a>（<code>fallback_strategy</code> 含 <code>rate_limiting</code>）只对前两种算法生效。没有按价格、延迟或负载排序的能力。</p>
+<p><strong>AISIX 的行为。</strong> 路由策略有 <a target="_blank" rel="noopener" href="https://github.com/api7/aisix/blob/3061a56f/crates/aisix-core/src/models/routing.rs#L48-L76"><code>round_robin</code> / <code>consistent_hash</code> / <code>failover</code>（默认）/ <code>least_cost</code> / <code>least_latency</code> / <code>least_busy</code></a>。<a target="_blank" rel="noopener" href="https://github.com/api7/aisix/blob/3061a56f/crates/aisix-proxy/src/routing.rs#L1241-L1250"><code>least_cost</code></a> 按 <code>input_per_1k + output_per_1k</code> 排序，没配价的目标排最后；<a target="_blank" rel="noopener" href="https://github.com/api7/aisix/blob/3061a56f/crates/aisix-proxy/src/routing.rs#L1252-L1255"><code>least_latency</code></a> 按观测延迟的滑动平均排序，没样本的目标排最前以便探测。另有 ensemble：<a target="_blank" rel="noopener" href="https://github.com/api7/aisix/blob/3061a56f/crates/aisix-core/src/models/ensemble.rs#L1-L12">并发扇出到所有 panel 成员，再用 judge 模型综合成一个答案</a>，APISIX 没有对应能力。</p>
+<p><strong>结论：APISIX 能按调用方做一致性哈希，但没有按价格、延迟或负载排序的算法；AISIX 有 <code>least_cost</code> / <code>least_latency</code> / <code>least_busy</code>。</strong></p>
+<p>代价：多上游部署时，选哪个上游只能靠 <code>priority</code> 和 <code>weight</code> 手工调。上游调价、某个上游变慢，都要人工改配置再下发，没有自动收敛。</p>
+<p>现状的绕法：把选路搬到网关外面，自己写一个调度服务先选好上游再打给网关，网关只做转发。</p>
+<p><strong>迁移前要确认的阈值：可互换的上游是否多于一个，且单价或延迟差异明显。</strong> 只有一个上游时，这条不成立。</p>
+<h3 id="2-5-没有花费概念（商业版才补齐）">2.5 没有花费概念（商业版才补齐）</h3>
+<p>APISIX 的 AI 插件里没有预算或花费的概念，能做的只有 token 计数限流。</p>
+<p>AISIX 的网关侧有预算执行代码：控制面持有花费计数并下发 <code>budgets</code> 文档，<a target="_blank" rel="noopener" href="https://github.com/api7/aisix/blob/3061a56f/crates/aisix-proxy/src/budget.rs#L1-L23">网关本地判定，请求不等控制面</a>，<code>exhausted</code> 标记带有效期，到下个周期自动失效。<code>budget_policy.fail_mode: closed</code> 且用量投递失败超过 <code>closed_grace_seconds</code> 时返回 <code>503 budget_unverified</code>。但<strong>开源版没有控制面</strong>：<a target="_blank" rel="noopener" href="https://github.com/api7/aisix/blob/3061a56f/README.md#L267-L276">README 的对照表</a>写明 OSS 的预算是 <code>— (rate and token limits only)</code>，按 key、provider、environment、organization、team 维度的预算在企业版和云版。所以这一条对开源版只能算「执行端已就绪」。另外 <code>least_cost</code> 只按单价排序，不估算单次请求的费用。</p>
+<p><strong>结论：这一条不构成迁移理由。</strong> 开源 AISIX 和 APISIX 一样没有预算。etcd 模式下网关能<a target="_blank" rel="noopener" href="https://github.com/api7/aisix/blob/3061a56f/crates/aisix-etcd/src/loader.rs#L547-L558">加载 <code>budgets</code> 文档</a>，手工写进去也读得到；文件模式连这个资源都没有。缺的是控制面那个角色：累计花费，到达上限后给文档打 <code>exhausted</code> 标记。没有人打标记，闸门就不会触发。花费治理得等商业版，或者自己接一套。</p>
+<h3 id="2-6-审查是几个各管各的插件">2.6 审查是几个各管各的插件</h3>
+<p>APISIX 的提示词审查和响应审查分属四个插件，钩子也不统一。</p>
+<p><a target="_blank" rel="noopener" href="https://github.com/apache/apisix/blob/2fd09407/apisix/plugins/ai-prompt-guard.lua#L107"><code>ai-prompt-guard</code></a>(1072) 只实现 <code>access</code>，只能审提示词。<a target="_blank" rel="noopener" href="https://github.com/apache/apisix/blob/2fd09407/apisix/plugins/ai-aws-content-moderation.lua#L584"><code>ai-aws</code></a>(1031)、<a target="_blank" rel="noopener" href="https://github.com/apache/apisix/blob/2fd09407/apisix/plugins/ai-aliyun-content-moderation.lua#L480"><code>ai-aliyun</code></a>(1029)、<a target="_blank" rel="noopener" href="https://github.com/apache/apisix/blob/2fd09407/apisix/plugins/ai-lakera-guard.lua#L205"><code>ai-lakera-guard</code></a>(1028) 才实现 <code>access</code> + <code>lua_body_filter</code>，能审响应。</p>
+<p>流式行为也是各定各的。<code>ai-aws-content-moderation</code> 的 <a target="_blank" rel="noopener" href="https://github.com/apache/apisix/blob/2fd09407/apisix/plugins/ai-aws-content-moderation.lua#L136-L155"><code>stream_check_mode</code></a> 只有两种。<code>realtime</code> 按 <code>stream_check_cache_size</code> / <code>stream_check_interval</code> 分批审，命中就替换响应、截断剩余流；<code>final_packet</code> 等整段拼完再审，在最后一个 chunk 上标 <code>risk_level</code>。<a target="_blank" rel="noopener" href="https://github.com/apache/apisix/blob/2fd09407/apisix/plugins/ai-aws-content-moderation.lua#L584-L653">两种模式都在 <code>lua_body_filter</code> 里实现</a>。</p>
+<p>装两个插件就是两套行为，没有「取最严」这回事。</p>
+<p>AISIX 的审查规则是独立资源，挂载后组成一条链，一次请求里跑两遍。</p>
+<p><strong>输入侧</strong><a target="_blank" rel="noopener" href="https://github.com/api7/aisix/blob/3061a56f/crates/aisix-proxy/src/chat.rs#L1698-L1717">在限流预留之前跑</a>。提示词被拦下，请求不消耗 RPM。</p>
+<p><strong>输出侧</strong>按链上<a target="_blank" rel="noopener" href="https://github.com/api7/aisix/blob/3061a56f/crates/aisix-guardrails/src/lib.rs#L618-L660">最严格的那条流式策略</a>，决定要不要先把内容扣住、扫干净再发。可选的流式策略有三种：</p>
+<div class="table-scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th>策略</th>
+<th>行为</th>
+<th>代价</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>EndOfStreamCheck</code>（默认）</td>
+<td>边到边转发，流结束才检查</td>
+<td>拦截帧在内容已经发给客户端之后才到</td>
+</tr>
+<tr>
+<td><code>Window</code></td>
+<td>滑窗，窗口扫干净才放，带 <code>overlap_chars</code> 防跨窗漏判</td>
+<td>每个窗口都要等一次审查</td>
+</tr>
+<tr>
+<td><code>BufferFull</code></td>
+<td>整段扣住，扫完再放；超过 <code>max_buffer_bytes</code> 按 <code>on_exceeded_fail_open</code> 放行或拦截</td>
+<td>首 token 延迟等于整段生成时间</td>
+</tr>
+</tbody>
+</table></div>
+<p>这条链上还带脱敏（redact）和 monitor 模式。命中缓存的响应同样要过一遍。</p>
+<p><strong>结论：APISIX 装几个审查插件就是几套行为，钩子和流式策略各不相同；AISIX 挂几条规则组成一条链，输出侧取最严的那条。</strong></p>
+<p>代价：需要两套以上审查规则时（提示词和响应分开审、按场景挂不同规则、多供应商交叉验证），APISIX 没有「取最严」这个概念。每多装一个插件就多一套行为，行为之间互不约束。</p>
+<p>现状的绕法：只用一家审查供应商；或者在插件外面再写一层，把多个插件的结果收敛成一个决定。</p>
+<p><strong>迁移前要确认的阈值：审查规则是否已经多到需要「取最严」。</strong> 只有一条规则时，这条不成立。</p>
+<h3 id="2-7-换上游密钥要动插件配置">2.7 换上游密钥要动插件配置</h3>
+<p>APISIX 的凭证写在实例配置的 <code>auth</code> 里，换密钥就是改 <code>ai-proxy-multi</code> 的 <code>instances[].auth</code> 并重新下发。同一份实例配置里还挂着它的主动健康检查（<a target="_blank" rel="noopener" href="https://github.com/apache/apisix/blob/2fd09407/apisix/plugins/ai-proxy-multi.lua#L1045-L1064"><code>instance.checks</code></a>），限流额度则在另一个插件里<a target="_blank" rel="noopener" href="https://github.com/apache/apisix/blob/2fd09407/apisix/plugins/ai-rate-limiting.lua#L33-L51">按实例名引用</a>，换密钥时这三处要一起核对。调用方能不能用某个模型，靠路由或 Consumer 绑定。</p>
+<p>AISIX 的 <code>ProviderKey</code> 是独立资源，<code>Model</code> 通过 <code>provider_key_id</code> 引用；调用方授权用 <a target="_blank" rel="noopener" href="https://github.com/api7/aisix/blob/3061a56f/crates/aisix-core/src/models/apikey.rs#L35-L86"><code>allowed_model_ids</code></a> 按资源 id 绑定，改模型名不影响授权。换密钥只动 <code>ProviderKey</code> 一个资源，模型、调用方授权和限流策略都不用改。</p>
+<p><strong>结论：APISIX 换一次上游密钥要同时核对凭证、健康检查和限流引用三处；AISIX 只动 <code>ProviderKey</code> 一个资源。</strong></p>
+<p>代价：轮换频率乘以上游数量，就是这三处被改动的次数。漏改一处不会报错：限流还按旧实例名引用，或者健康检查还探旧地址，都要等出问题才发现。</p>
+<p>现状的绕法：把三处配置写进同一个模板文件，用脚本一起下发。</p>
+<p><strong>迁移前要确认的阈值：上游密钥是否 ≥ 2 个且需要定期轮换。</strong> 单密钥、不轮换时，这条不成立。</p>
+<h2 id="三、开源-AISIX-还不完备的能力点">三、开源 AISIX 还不完备的能力点</h2>
+<p>这些缺口分四档，决定它们挡不挡迁移：</p>
+<ul>
+<li><strong>硬阻塞</strong>：插件机制、通用路由、协议组合、多租户。依赖其中任何一条，迁移方案里必须先有替代。</li>
+<li><strong>看部署方式</strong>：配置写入（已有 etcd 管控链路就还行，只靠 Admin API 就是阻塞）、凭证保管（etcd 里是明文）。</li>
+<li><strong>可绕</strong>：提示词工程、流式缓存、探测成本。探测不配 <code>background_model_check</code> 或 <code>enabled: false</code> 就不会发请求。</li>
+<li><strong>两边都缺</strong>：token 硬上限、累计支出与组织。这一档既不构成迁移理由，也不构成不迁移的理由。</li>
+</ul>
+<div class="table-scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th>缺口</th>
+<th>具体边界</th>
+<th>APISIX 侧对应</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>插件机制</td>
+<td>没有插件层，处理链写死在 handler 里，插逻辑要改源码或前置网关</td>
+<td>12 个 AI 插件 + 通用插件生态</td>
+</tr>
+<tr>
+<td>通用路由</td>
+<td>透传路由<a target="_blank" rel="noopener" href="https://github.com/api7/aisix/blob/3061a56f/crates/aisix-core/src/models/passthrough_route.rs#L30-L62">只按 Host + 路径前缀匹配</a>，替代不了 TCP/UDP 代理和通用鉴权</td>
+<td>全量路由能力</td>
+</tr>
+<tr>
+<td>提示词工程</td>
+<td>仓库里没有 RAG、prompt template/decorator 的实现，只有 ensemble 的合成提示词模板</td>
+<td><code>ai-rag</code>(1060)、<code>ai-prompt-template</code>(1071)、<code>ai-prompt-decorator</code>(1070)、<code>ai-request-rewrite</code>(1073)</td>
+</tr>
+<tr>
+<td>配置写入</td>
+<td>没有写接口：<code>/admin/v1/*</code> 全是 GET，写请求 405 + <code>Allow: GET</code>；改配置只能直接写 etcd，或改文件后 SIGHUP</td>
+<td>可写 Admin API</td>
+</tr>
+<tr>
+<td>token 硬上限</td>
+<td><a target="_blank" rel="noopener" href="https://github.com/api7/aisix/blob/3061a56f/crates/aisix-ratelimit/src/limiter.rs#L836">事后扣减，已放行的请求允许超扣</a>；Redis 降级后各副本各算</td>
+<td>同样事后扣，但可用 <code>cost_expr</code> 自定义成本</td>
+</tr>
+<tr>
+<td>累计支出与组织</td>
+<td>开源版没有控制面，<a target="_blank" rel="noopener" href="https://github.com/api7/aisix/blob/3061a56f/README.md#L267-L276">预算一栏是 <code>— (rate and token limits only)</code></a>；按 key、provider、environment、organization、team 维度的预算，以及组织角色和审计历史都在商业版</td>
+<td>无预算概念</td>
+</tr>
+<tr>
+<td>凭证保管</td>
+<td><code>resources.yaml</code> 里用 <code>${VAR}</code> 引用，etcd 里是明文；<a target="_blank" rel="noopener" href="https://github.com/api7/aisix/blob/3061a56f/README.md#L273">加密存储与在线轮换在商业版</a></td>
+<td>实例凭证字段声明为 <a target="_blank" rel="noopener" href="https://github.com/apache/apisix/blob/2fd09407/apisix/plugins/ai-proxy/schema.lua#L550-L558"><code>encrypt_fields</code></a>，走 <a target="_blank" rel="noopener" href="https://github.com/apache/apisix/blob/2fd09407/apisix/core/data_encryption.lua#L140-L158"><code>data_encryption.keyring</code></a> 加密存储，并支持 secret 引用</td>
+</tr>
+<tr>
+<td>流式缓存</td>
+<td>流式路径<a target="_blank" rel="noopener" href="https://github.com/api7/aisix/blob/3061a56f/crates/aisix-proxy/src/chat.rs#L2662-L2669">固定 <code>CacheStatus::Disabled</code></a></td>
+<td>能<a target="_blank" rel="noopener" href="https://github.com/apache/apisix/blob/2fd09407/apisix/plugins/ai-cache/stream.lua#L18-L41">缓冲 SSE 并整段回放</a></td>
+</tr>
+<tr>
+<td>协议组合</td>
+<td>端点集合固定，不做通用路由匹配；Gemini 入口<a target="_blank" rel="noopener" href="https://github.com/api7/aisix/blob/3061a56f/crates/aisix-proxy/src/chat.rs#L94-L111">只接受原生 Gemini 目标，或 <code>wire_protocol</code> 为 <code>openai</code> / <code>azure-openai</code> 的桥接</a>，其余<a target="_blank" rel="noopener" href="https://github.com/api7/aisix/blob/3061a56f/crates/aisix-proxy/src/chat.rs#L1875-L1882">预检即 503</a></td>
+<td>provider <code>capabilities</code> 直通，否则<a target="_blank" rel="noopener" href="https://github.com/apache/apisix/blob/2fd09407/apisix/plugins/ai-proxy/base.lua#L229-L264">查 converter 注册表</a>，组合更广</td>
+</tr>
+<tr>
+<td>探测成本</td>
+<td>后台健康探测<a target="_blank" rel="noopener" href="https://github.com/api7/aisix/blob/3061a56f/crates/aisix-proxy/src/background.rs#L110-L150">发的是真实推理请求</a>（<code>cfg.prompt</code> + <code>max_tokens</code>），会花 token 和配额</td>
+<td>实例级主动健康检查是配置好的 HTTP 探测（<code>checks.active</code>）</td>
+</tr>
+<tr>
+<td>多租户</td>
+<td>有 <code>team</code> / <code>user</code> 资源和策略里的 team、member 作用域，但<a target="_blank" rel="noopener" href="https://github.com/api7/aisix/blob/3061a56f/README.md#L272">没有组织级环境隔离</a>；RBAC 只有本地 admin key，<a target="_blank" rel="noopener" href="https://github.com/api7/aisix/blob/3061a56f/README.md#L275">没有组织角色和审计历史</a></td>
+<td>Consumer + 多路由</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="四、选型与迁移核对">四、选型与迁移核对</h2>
+<p><strong>值得迁</strong>：下面任意一条成立，并且第三节的硬阻塞都有替代方案。</p>
+<ul>
+<li>按调用方、团队或成员限 token 额度，调用方已经多到「加一个调用方要单独配一次限流」（2.2）。</li>
+<li>上游密钥 ≥ 2 个，且要定期轮换（2.7）。</li>
+<li>审查规则 ≥ 2 套，需要「取最严」（2.6）。</li>
+<li>可互换的上游多于一个，单价或延迟差异明显（2.4）。</li>
+<li>上游经常返回 429/5xx，需要按尝试核对用量（2.3）。</li>
+</ul>
+<p>这五条在 APISIX 上都有绕法（见各节「现状的绕法」），绕法的共同代价是要人一直维护：配置要同步、日志要解析、调度要自己写。维护成本超过一次迁移的成本时，就是该迁的时候。</p>
+<p><strong>可以缓</strong>：只有 1 个调用方、1 个上游密钥、1 套审查规则、1 个上游，缓存命中率也不高。上面五条都不成立时，第二节这些问题在生产上不会表现为故障，别为了「AI 原生」重写链路。只发现大请求体的 JSON CPU 热点时，也应先按 1.6 做 profile 和 fast path 验证；typed chat 的完整物化与序列化不是换到 AISIX 就自然消失。</p>
+<p><strong>不能迁</strong>：依赖自定义插件或通用路由做入口（第三节「插件机制」「通用路由」）、需要组织级 RBAC 和审计历史、需要流式缓存。这几种情况下 APISIX 继续做入口，只把需要模型治理的流量转给 AISIX。</p>
+<p>迁移前核对八件事：</p>
+<ol>
+<li>客户端协议与上游的组合是否都支持。</li>
+<li>启用了 <code>ai-cache</code> 的路由，命中请求从「不做限流预检、不计 token」变成「计入请求数、不计 token」是否可接受。</li>
+<li>缓存策略的 <code>scope</code> 选 <code>api_key</code> 后命中率会掉多少。</li>
+<li>流式审查从「事后审」换成「扣住再放」后首 token 延迟变化多少。</li>
+<li>多副本是否配了共享计数存储。</li>
+<li>分别用原始 SSE 分片，覆盖分片暂存时无可发内容、上游停顿、客户端在响应头前或流式中途断开等场景做回归，核对状态码、499、上游关闭延迟、取消后继续读取的字节数以及 usage 是否完整。</li>
+<li>指标按各自的生命周期做累积测试：APISIX 覆盖多轮过期与重新注册，AISIX 覆盖资源新增、改名和删除；持续 scrape，观察 series 数、CPU / RSS、抓取耗时和请求尾延迟。</li>
+<li>做运行时对照实验，而不是只测 QPS：用大请求体分别核对首次 decode、缓存复用和实际修改后的 full encode，不能用总调用次数代替热点归因；相同总字节下改变上游分片大小，再组合快上游、慢下游和超长流，记录 event-loop lag / 请求 P99、CPU、RSS / 缓冲、首 token 与 token 间隔，以及时间 / 字节上限是否生效。</li>
+</ol>
+<hr>
+<p><em>文章写作助手：MiMo 2.6 Flash + 2.6 Pro</em></p>
+
+    </div>
+
+    
+    
+    
+
+    <footer class="post-footer">
+
+
+          <div class="reward-container">
+  <div>请我喝杯啤酒吧！</div>
+  <button>
+    赞赏
+  </button>
+  <div class="post-reward">
+      <div>
+        <img src="/images/reward/wechatpay-optimized.webp" alt="衣舞晨风（jiankunking） 微信" loading="lazy" decoding="async" width="1118" height="1534" srcset="/images/reward/wechatpay-optimized-480w.webp 480w, /images/reward/wechatpay-optimized-800w.webp 800w, /images/reward/wechatpay-optimized.webp 1118w" sizes="(max-width: 767px) 100vw, (max-width: 1199px) 700px, (max-width: 1599px) 800px, 900px">
+        <span>微信</span>
+      </div>
+
+  </div>
+</div>
+
+          
+
+<div class="post-copyright">
+<ul>
+  <li class="post-copyright-author">
+      <strong>本文作者： </strong>衣舞晨风（jiankunking）
+  </li>
+  <li class="post-copyright-link">
+      <strong>本文链接：</strong>
+      <a href="https://jiankunking.com/aisix-capabilities-and-scenarios.html" title="AISIX 与 APISIX：架构差异、解决了哪些痛点、还缺什么">https://jiankunking.com/aisix-capabilities-and-scenarios.html</a>
+  </li>
+  <li class="post-copyright-license">
+      <strong>版权声明： </strong>本博客所有文章除特别声明外，均采用 <a href="https://creativecommons.org/licenses/by-nc-nd/4.0/deed.zh" rel="noopener" target="_blank"><i class="fab fa-fw fa-creative-commons"></i>BY-NC-ND</a> 许可协议。转载请注明出处！
+  </li>
+</ul>
+</div>
+
+          <div class="followme">
+  <span>Welcome to my other publishing channels</span>
+
+  <div class="social-list">
+
+      <div class="social-item">
+          <a target="_blank" class="social-link" href="/atom.xml" rel="noopener noreferrer">
+            <span class="icon">
+              <i class="fa fa-rss"></i>
+            </span>
+
+            <span class="label">RSS</span>
+          </a>
+      </div>
+
+      <div class="social-item">
+          <span class="social-link">
+            <span class="icon">
+              <i class="fab fa-weixin"></i>
+            </span>
+
+            <span class="label">WeChat</span>
+          </span>
+
+          <img class="social-item-img" src="/images/wechat/wechat.jpg" alt="微信公众号二维码" loading="lazy" decoding="async" width="258" height="258">
+      </div>
+  </div>
+</div>
+
+          <div class="post-tags">
+              <a href="/tags/%E6%BA%90%E7%A0%81/" rel="tag"># 源码</a>
+              <a href="/tags/ai-gateway/" rel="tag"># AI Gateway</a>
+              <a href="/tags/api7/" rel="tag"># API7</a>
+              <a href="/tags/apisix/" rel="tag"># APISIX</a>
+              <a href="/tags/gateway/" rel="tag"># Gateway</a>
+              <a href="/tags/llm/" rel="tag"># LLM</a>
+          </div>
+
+        
+
+          <div class="post-nav">
+            <div class="post-nav-item">
+                <a href="/http-versions-explained.html" rel="prev" title="讲明白 HTTP&#x2F;1.1、HTTP&#x2F;2 与 HTTP&#x2F;3：队头阻塞的三次手术">
+                  <i class="fa fa-angle-left"></i> 讲明白 HTTP/1.1、HTTP/2 与 HTTP/3：队头阻塞的三次手术
+                </a>
+            </div>
+            <div class="post-nav-item">
+            </div>
+          </div>
+    </footer>
+  </article>
+</div>
+
+
+
+
+
+
+    <div id="giscus-comments" class="comments giscus-container" tabindex="-1"><script src="https://giscus.app/client.js" data-repo="jiankunking/blog-comments" data-repo-id="MDEwOlJlcG9zaXRvcnkyOTc4MTA0MTg=" data-category="Announcements" data-category-id="DIC_kwDOEcA58s4DFvOq" data-mapping="pathname" data-strict="0" data-reactions-enabled="1" data-emit-metadata="0" data-input-position="top" data-theme="preferred_color_scheme" data-lang="zh-CN" data-loading="lazy" crossorigin="anonymous" async></script></div>
+</div>
+  </main>
+
+  <footer class="footer">
+    <div class="footer-inner">
+
+  <div class="beian"><a href="https://beian.miit.gov.cn/" rel="noopener" target="_blank">鲁ICP备18016400号-1 </a>
+  </div>
+  <div class="copyright">
+    &copy; 2019 – 
+    <span itemprop="copyrightYear">2026</span>
+    <span class="with-love">
+      <i class="fa-solid fa-heart"></i>
+    </span>
+    <span class="author" itemprop="copyrightHolder">衣舞晨风（jiankunking）</span>
+  </div>
+<div class="wordcount">
+  <span class="post-meta-item">
+    <span class="post-meta-item-icon">
+      <i class="fa fa-chart-line"></i>
+    </span>
+    <span title="站点总字数">968k</span>
+  </span>
+</div>
+<div class="busuanzi-count">
+    <span class="post-meta-item" id="busuanzi_container_site_uv">
+      <span class="post-meta-item-icon">
+        <i class="fa-solid fa-user"></i>
+      </span>
+      <span class="site-uv" title="总访客量">
+        <span id="busuanzi_value_site_uv"></span>
+      </span>
+    </span>
+    <span class="post-meta-item" id="busuanzi_container_site_pv">
+      <span class="post-meta-item-icon">
+        <i class="fa-solid fa-eye"></i>
+      </span>
+      <span class="site-pv" title="总访问量">
+        <span id="busuanzi_value_site_pv"></span>
+      </span>
+    </span>
+</div>
+
+    </div>
+  </footer>
+
+  
+  <div class="toggle sidebar-toggle" role="button">
+    <span class="toggle-line"></span>
+    <span class="toggle-line"></span>
+    <span class="toggle-line"></span>
+  </div>
+  <div class="back-to-top" role="button" aria-label="返回顶部">
+    <i class="fa fa-arrow-up fa-lg"></i>
+    <span>0%</span>
+  </div>
+  <div class="reading-progress-bar"></div>
+
+  <a href="https://github.com/jiankunking" class="github-corner" title="在 GitHub 上关注我" aria-label="在 GitHub 上关注我" rel="noopener" target="_blank"><svg width="80" height="80" viewBox="0 0 250 250" aria-hidden="true"><path d="M0,0 L115,115 L130,115 L142,142 L250,250 L250,0 Z"></path><path d="M128.3,109.0 C113.8,99.7 119.0,89.6 119.0,89.6 C122.0,82.7 120.5,78.6 120.5,78.6 C119.2,72.0 123.4,76.3 123.4,76.3 C127.3,80.9 125.5,87.3 125.5,87.3 C122.9,97.6 130.6,101.9 134.4,103.2" fill="currentColor" style="transform-origin: 130px 106px;" class="octo-arm"></path><path d="M115.0,115.0 C114.9,115.1 118.7,116.5 119.8,115.4 L133.7,101.6 C136.9,99.2 139.9,98.4 142.2,98.6 C133.8,88.0 127.5,74.4 143.8,58.0 C148.5,53.4 154.0,51.2 159.7,51.0 C160.3,49.4 163.2,43.6 171.4,40.1 C171.4,40.1 176.1,42.5 178.8,56.2 C183.1,58.6 187.2,61.8 190.9,65.4 C194.5,69.0 197.7,73.2 200.1,77.6 C213.8,80.2 216.3,84.9 216.3,84.9 C212.7,93.1 206.9,96.0 205.4,96.6 C205.1,102.4 203.0,107.8 198.3,112.5 C181.9,128.9 168.3,122.5 157.7,114.1 C157.9,116.9 156.7,120.9 152.7,124.9 L141.0,136.5 C139.8,137.7 141.6,141.9 141.8,141.8 Z" fill="currentColor" class="octo-body"></path></svg></a>
+
+<noscript>
+  <div class="noscript-warning">Theme NexT works best with JavaScript enabled</div>
+</noscript>
+
+  
+  <dialog id="site-search" class="site-search" aria-labelledby="site-search-title" data-preview="/search-preview.json">
+    <header class="site-search__header">
+      <h2 id="site-search-title">搜索</h2>
+      <form method="dialog">
+        <button type="submit" class="site-search__close" aria-label="关闭搜索">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" aria-hidden="true">
+            <path d="M6 6l12 12M18 6L6 18"/>
+          </svg>
+        </button>
+      </form>
+    </header>
+    <input type="search" class="search-input" aria-label="搜索文章" placeholder="搜索..." maxlength="80" autocomplete="off" spellcheck="false" autofocus>
+    <div class="site-search__options">
+      <label><input type="checkbox" class="site-search__full"> 搜索正文</label>
+      <button type="button" class="site-search__retry" hidden>重试</button>
+    </div>
+    <p class="site-search__status" role="status"></p>
+    <div class="site-search__results"></div>
+  </dialog>
+
+<script src="/js/site-controls.js" defer></script>
+</body>
+</html>

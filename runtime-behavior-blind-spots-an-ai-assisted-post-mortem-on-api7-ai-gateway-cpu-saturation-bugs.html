@@ -28,7 +28,7 @@
 <meta property="og:description" content="复盘 API7 &#x2F; APISIX AI 网关的 CPU 饱和问题，从协程、流式背压和运行时行为寻找代码逻辑之外的盲区。记录如何借助 AI 扩展排查假设，再用源码、PR、实验和监控约束结论。">
 <meta property="og:locale" content="zh_CN">
 <meta property="article:published_time" content="2026-05-16T14:00:06.000Z">
-<meta property="article:modified_time" content="2026-10-17T16:00:00.000Z">
+<meta property="article:modified_time" content="2026-12-15T16:00:00.000Z">
 <meta property="article:author" content="衣舞晨风（jiankunking）">
 <meta property="article:tag" content="AI Gateway">
 <meta property="article:tag" content="AI-Assisted-Debugging">
@@ -85,7 +85,7 @@
 
 
 
-<script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"BlogPosting","@id":"https://jiankunking.com/runtime-behavior-blind-spots-an-ai-assisted-post-mortem-on-api7-ai-gateway-cpu-saturation-bugs.html#article","url":"https://jiankunking.com/runtime-behavior-blind-spots-an-ai-assisted-post-mortem-on-api7-ai-gateway-cpu-saturation-bugs.html","mainEntityOfPage":{"@type":"WebPage","@id":"https://jiankunking.com/runtime-behavior-blind-spots-an-ai-assisted-post-mortem-on-api7-ai-gateway-cpu-saturation-bugs.html"},"headline":"运行时行为盲区：API7 AI 网关 CPU 饱和故障的 AI 辅助复盘","description":"复盘 API7 / APISIX AI 网关的 CPU 饱和问题，从协程、流式背压和运行时行为寻找代码逻辑之外的盲区。记录如何借助 AI 扩展排查假设，再用源码、PR、实验和监控约束结论。","abstract":"复盘 API7 / APISIX AI 网关的 CPU 饱和问题，从协程、流式背压和运行时行为寻找代码逻辑之外的盲区。记录如何借助 AI 扩展排查假设，再用源码、PR、实验和监控约束结论。","image":["https://jiankunking.com/images/og/runtime-behavior-blind-spots-an-ai-assisted-post-mortem-on-api7-ai-gateway-cpu-saturation-bugs.png"],"datePublished":"2026-05-16T14:00:06.000Z","dateModified":"2026-10-17T16:00:00.000Z","author":{"@id":"https://jiankunking.com/about/#person"},"publisher":{"@type":"Organization","@id":"https://jiankunking.com/#publisher","name":"衣舞晨风（jiankunking）","logo":{"@type":"ImageObject","url":"https://jiankunking.com/images/avatar/avatar.png"}},"articleSection":"Debugging","keywords":"AI Gateway, AI-Assisted-Debugging, API7, APISIX, Backpressure, CPU-Saturation, Coroutine, Lua, OpenResty, SSE","inLanguage":"zh-CN","isPartOf":{"@id":"https://jiankunking.com/#website"},"breadcrumb":{"@id":"https://jiankunking.com/runtime-behavior-blind-spots-an-ai-assisted-post-mortem-on-api7-ai-gateway-cpu-saturation-bugs.html#breadcrumb"}},{"@type":"Person","@id":"https://jiankunking.com/about/#person","name":"衣舞晨风","alternateName":["jiankunking","衣舞晨风（jiankunking）"],"url":"https://jiankunking.com/about/","image":"https://jiankunking.com/images/avatar/avatar.png","jobTitle":"后端/架构工程师","description":"13 年后端与架构经验，先后主导 PaaS 平台、多云云原生网关与企业级 AI 网关的架构设计与生产落地，目前聚焦大模型统一接入与流量成本治理。","homeLocation":{"@type":"Place","name":"青岛，中国"},"alumniOf":{"@type":"CollegeOrUniversity","name":"山东财经大学"},"hasOccupation":{"@type":"Occupation","name":"后端与架构工程师","description":"主导 PaaS 平台、多云云原生网关与企业级 AI 网关建设，目前负责大模型统一接入与流量成本治理。"},"sameAs":["https://github.com/jiankunking","https://blog.csdn.net/jiankunking"],"knowsAbout":["AI Gateway","AI Agent Engineering","Elasticsearch","Backend Architecture","Cloud Native","System Reliability"]},{"@type":"BreadcrumbList","@id":"https://jiankunking.com/runtime-behavior-blind-spots-an-ai-assisted-post-mortem-on-api7-ai-gateway-cpu-saturation-bugs.html#breadcrumb","itemListElement":[{"@type":"ListItem","position":1,"name":"衣舞晨风（jiankunking）","item":"https://jiankunking.com/"},{"@type":"ListItem","position":2,"name":"Debugging","item":"https://jiankunking.com/categories/debugging/"},{"@type":"ListItem","position":3,"name":"运行时行为盲区：API7 AI 网关 CPU 饱和故障的 AI 辅助复盘","item":"https://jiankunking.com/runtime-behavior-blind-spots-an-ai-assisted-post-mortem-on-api7-ai-gateway-cpu-saturation-bugs.html"}]}]}</script><link rel="alternate" type="text/plain" href="/llms.txt" title="LLM content index">
+<script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"BlogPosting","@id":"https://jiankunking.com/runtime-behavior-blind-spots-an-ai-assisted-post-mortem-on-api7-ai-gateway-cpu-saturation-bugs.html#article","url":"https://jiankunking.com/runtime-behavior-blind-spots-an-ai-assisted-post-mortem-on-api7-ai-gateway-cpu-saturation-bugs.html","mainEntityOfPage":{"@type":"WebPage","@id":"https://jiankunking.com/runtime-behavior-blind-spots-an-ai-assisted-post-mortem-on-api7-ai-gateway-cpu-saturation-bugs.html"},"headline":"运行时行为盲区：API7 AI 网关 CPU 饱和故障的 AI 辅助复盘","description":"复盘 API7 / APISIX AI 网关的 CPU 饱和问题，从协程、流式背压和运行时行为寻找代码逻辑之外的盲区。记录如何借助 AI 扩展排查假设，再用源码、PR、实验和监控约束结论。","abstract":"复盘 API7 / APISIX AI 网关的 CPU 饱和问题，从协程、流式背压和运行时行为寻找代码逻辑之外的盲区。记录如何借助 AI 扩展排查假设，再用源码、PR、实验和监控约束结论。","image":["https://jiankunking.com/images/og/runtime-behavior-blind-spots-an-ai-assisted-post-mortem-on-api7-ai-gateway-cpu-saturation-bugs.png"],"datePublished":"2026-05-16T14:00:06.000Z","dateModified":"2026-12-15T16:00:00.000Z","author":{"@id":"https://jiankunking.com/about/#person"},"publisher":{"@type":"Organization","@id":"https://jiankunking.com/#publisher","name":"衣舞晨风（jiankunking）","logo":{"@type":"ImageObject","url":"https://jiankunking.com/images/avatar/avatar.png"}},"articleSection":"Debugging","keywords":"AI Gateway, AI-Assisted-Debugging, API7, APISIX, Backpressure, CPU-Saturation, Coroutine, Lua, OpenResty, SSE","inLanguage":"zh-CN","isPartOf":{"@id":"https://jiankunking.com/#website"},"breadcrumb":{"@id":"https://jiankunking.com/runtime-behavior-blind-spots-an-ai-assisted-post-mortem-on-api7-ai-gateway-cpu-saturation-bugs.html#breadcrumb"}},{"@type":"Person","@id":"https://jiankunking.com/about/#person","name":"衣舞晨风","alternateName":["jiankunking","衣舞晨风（jiankunking）"],"url":"https://jiankunking.com/about/","image":"https://jiankunking.com/images/avatar/avatar.png","jobTitle":"后端/架构工程师","description":"13 年后端与架构经验，先后主导 PaaS 平台、多云云原生网关与企业级 AI 网关的架构设计与生产落地，目前聚焦大模型统一接入与流量成本治理。","homeLocation":{"@type":"Place","name":"青岛，中国"},"alumniOf":{"@type":"CollegeOrUniversity","name":"山东财经大学"},"hasOccupation":{"@type":"Occupation","name":"后端与架构工程师","description":"主导 PaaS 平台、多云云原生网关与企业级 AI 网关建设，目前负责大模型统一接入与流量成本治理。"},"sameAs":["https://github.com/jiankunking","https://blog.csdn.net/jiankunking"],"knowsAbout":["AI Gateway","AI Agent Engineering","Elasticsearch","Backend Architecture","Cloud Native","System Reliability"]},{"@type":"BreadcrumbList","@id":"https://jiankunking.com/runtime-behavior-blind-spots-an-ai-assisted-post-mortem-on-api7-ai-gateway-cpu-saturation-bugs.html#breadcrumb","itemListElement":[{"@type":"ListItem","position":1,"name":"衣舞晨风（jiankunking）","item":"https://jiankunking.com/"},{"@type":"ListItem","position":2,"name":"Debugging","item":"https://jiankunking.com/categories/debugging/"},{"@type":"ListItem","position":3,"name":"运行时行为盲区：API7 AI 网关 CPU 饱和故障的 AI 辅助复盘","item":"https://jiankunking.com/runtime-behavior-blind-spots-an-ai-assisted-post-mortem-on-api7-ai-gateway-cpu-saturation-bugs.html"}]}]}</script><link rel="alternate" type="text/plain" href="/llms.txt" title="LLM content index">
 <link rel="alternate" type="text/plain" href="/llms-full.txt" title="LLM full content index"><link rel="alternate" hreflang="zh-CN" href="https://jiankunking.com/runtime-behavior-blind-spots-an-ai-assisted-post-mortem-on-api7-ai-gateway-cpu-saturation-bugs.html">
 <link rel="alternate" hreflang="en" href="https://jiankunking.com/en/runtime-behavior-blind-spots-api7-cpu-saturation.html">
 <link rel="alternate" hreflang="x-default" href="https://jiankunking.com/runtime-behavior-blind-spots-an-ai-assisted-post-mortem-on-api7-ai-gateway-cpu-saturation-bugs.html"><link rel="stylesheet" href="/css/design-tokens.css">
@@ -195,7 +195,7 @@
   <nav class="site-state">
       <div class="site-state-item site-state-posts">
         <a href="/archives/">
-          <span class="site-state-item-count">183</span>
+          <span class="site-state-item-count">184</span>
           <span class="site-state-item-name">日志</span>
         </a>
       </div>
@@ -292,7 +292,7 @@
         <i class="far fa-calendar-check"></i>
       </span>
       <span class="post-meta-item-text">更新于</span>
-      <time title="修改时间：2026-10-18 00:00:00" itemprop="dateModified" datetime="2026-10-18T00:00:00+08:00">2026-10-18</time>
+      <time title="修改时间：2026-12-16 00:00:00" itemprop="dateModified" datetime="2026-12-16T00:00:00+08:00">2026-12-16</time>
     </span>
     <span class="post-meta-item">
       <span class="post-meta-item-icon">
@@ -331,7 +331,7 @@
         <i class="far fa-file-lines"></i>
       </span>
       <span class="post-meta-item-text">本文字数：</span>
-      <span>7.7k</span>
+      <span>8k</span>
     </span>
     <span class="post-meta-item" title="阅读时长">
       <span class="post-meta-item-icon">
@@ -402,7 +402,7 @@
 <tr>
 <td><span class="issue-timeline-date"><time datetime="2026-05-19">2026-05-19</time> ～ <time datetime="2026-05-22">2026-05-22</time></span></td>
 <td><span class="issue-fix-reference"><a target="_blank" rel="noopener" href="https://github.com/apache/apisix/pull/13391">PR #13391</a></span></td>
-<td>优化 SSE 解析和 flush 策略，并增加流式请求保护机制</td>
+<td>优化 SSE 解析和 flush 策略，并传播异步 flush 错误</td>
 </tr>
 </tbody>
 </table></div>
@@ -630,10 +630,10 @@
 <li>配置为 <code>0</code> 时保留逐 chunk 同步 flush；</li>
 <li>流结束时执行最终同步 flush；</li>
 <li>传播异步 flush 错误；</li>
-<li>增加最大流持续时间和最大响应字节数保护；</li>
 <li>继续保留 <code>ngx.sleep(0)</code> 作为公平性保护。</li>
 </ul>
-<p>这个设计恰好说明：</p>
+<p>可选的 <code>max_stream_duration_ms</code> 和 <code>max_response_bytes</code> 则由 <a target="_blank" rel="noopener" href="https://github.com/apache/apisix/pull/13250">PR #13250</a> 引入，不是 #13391 新增。它们在收到并处理 chunk 后检查，不是上游完全停顿时独立触发的定时器；字节上限统计的是已从上游读取的字节，也不是下游未发送缓冲量。</p>
+<p>这些机制恰好说明：</p>
 <figure class="highlight lua"><div class="table-scroll" tabindex="0"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br></pre></td><td class="code"><pre><span class="line">ngx.sleep(<span class="number">0</span>)        → 调度公平性</span><br><span class="line">SSE parser 优化     → 降低单位 chunk CPU 成本</span><br><span class="line">周期 <span class="built_in">flush</span>          → 降低高频输出成本</span><br><span class="line">duration/<span class="built_in">byte</span> limit → 限制异常流的资源上界</span><br></pre></td></tr></table></div></figure>
 <p>四者解决的不是同一个问题。</p>
 <h3 id="6-4-周期-flush-仍不等于完整背压">6.4 周期 flush 仍不等于完整背压</h3>
@@ -682,7 +682,7 @@
 <tr>
 <td>资源上界</td>
 <td>异常长流或大响应无限消耗资源</td>
-<td>duration/bytes/buffer limit</td>
+<td>duration/bytes/SSE remainder limit</td>
 </tr>
 <tr>
 <td>背压</td>
@@ -887,8 +887,10 @@
 <blockquote>
 <p>真正需要培养的能力，不是背诵“哪里应该加一个 <code>ngx.sleep(0)</code>”，而是面对任何事件驱动系统时，都主动追问：<strong>执行权何时归还？数据在哪里缓冲？重复工作发生了几次？取消如何传播？资源上界在哪里？</strong></p>
 </blockquote>
+<p>如果要对照这些机制在 AISIX chat / OpenAI bridge 中的所有权、反序列化和背压实现，见<a href="/aisix-capabilities-and-scenarios.html">《AISIX 与 APISIX：架构差异、解决了哪些痛点、还缺什么》</a>的 1.6 节。该节使用固定提交比较修复后的 APISIX 基线，不把本文列出的历史 PR 当成现行缺陷。</p>
 <h2 id="参考资料">参考资料</h2>
 <ul>
+<li><a target="_blank" rel="noopener" href="https://github.com/apache/apisix/pull/13250">APISIX PR #13250：增加流式持续时间和响应字节数上限</a></li>
 <li><a target="_blank" rel="noopener" href="https://github.com/apache/apisix/pull/13254">APISIX PR #13254：客户端断开时终止上游流</a></li>
 <li><a target="_blank" rel="noopener" href="https://github.com/apache/apisix/pull/13255">APISIX PR #13255：流式循环增加调度让出</a></li>
 <li><a target="_blank" rel="noopener" href="https://github.com/apache/apisix/issues/13256">APISIX Issue #13256：流式请求资源治理</a></li>
@@ -1043,7 +1045,7 @@
     <span class="post-meta-item-icon">
       <i class="fa fa-chart-line"></i>
     </span>
-    <span title="站点总字数">937k</span>
+    <span title="站点总字数">968k</span>
   </span>
 </div>
 <div class="busuanzi-count">

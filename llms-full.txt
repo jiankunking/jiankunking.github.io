@@ -5,7 +5,7 @@
 Canonical site: https://jiankunking.com/
 Author: 衣舞晨风（jiankunking）
 Author profile: https://jiankunking.com/about/
-Generated from 178 indexable articles. Each entry keeps its canonical URL and content provenance.
+Generated from 179 indexable articles. Each entry keeps its canonical URL and content provenance.
 
 ## Core topics
 
@@ -15,6 +15,417 @@ Generated from 178 indexable articles. Each entry keeps its canonical URL and co
 - [Elasticsearch](https://jiankunking.com/topics/elasticsearch/): Elasticsearch 从原理入门、数据建模和查询优化，到写入检索源码、分片恢复、容量规划与生产事故复盘的系统阅读路径。
 
 ## Articles
+### AISIX 与 APISIX：架构差异、解决了哪些痛点、还缺什么
+
+- URL: https://jiankunking.com/aisix-capabilities-and-scenarios.html
+- Content type: original
+- Published: 2026-12-12
+- Updated: 2026-12-12
+- Summary: 用固定源码版本对比两个 AI 网关：APISIX 的插件优先级链与 AISIX 的内置处理链在架构上差在哪， AISIX 修掉了 APISIX 的哪些具体行为（缓存命中绕过限流与审查、限流开箱只有实例一个维度、失败切换对不上账、 选路没有成本维度），以及开源 AISIX 仍然缺失的能力（预算、配置写入、凭证加密等）。
+- Categories: AI
+- Tags: AI Gateway, API7, APISIX, Gateway, LLM, 源码
+
+Article text:
+
+APISIX 用插件拼出模型请求的处理链，顺序由优先级决定；AISIX 把处理链写进端点函数，顺序由代码决定。 这个差别不是风格问题，它直接决定了缓存命中算不算限流、响应审查会不会漏、限流能按几个维度分桶、失败重试的账怎么对。本文按四块写：架构差异、AISIX 解决了 APISIX 的哪些痛点、开源 AISIX 还不完备的地方，最后给选型与迁移核对。
+
+执行模型是另一条比较线：1.4 接续《APISIX 多进程架构：优势、缺点与适用边界》，对照多 worker / shared dict 与单进程多线程下的本地副本、限流锁、长计算和容量管理。1.5、1.6 再结合两篇复盘（含其中的 JSON 成本分析），说清这些机制能说明什么、不能说明什么。
+
+比较基线：开源 APISIX 2fd09407、开源 AISIX 3061a56f。结论来自源码和仓库注释，没有做实机对测；文中行号链接都指向这两个提交。
+
+一、架构差异
+
+1.1 一个请求怎么被拆开
+
+APISIX 匹配到路由后，把插件按 priority 降序排好，再按阶段依次执行。基线版本里 AI 相关插件一共 12 个，优先级写死在各插件文件里：
+
+优先级
+插件
+实现的钩子
+排在这个位置的后果
+
+1073 |
+ai-request-rewrite |
+access |
+最先改写请求 |
+
+1072 |
+ai-prompt-guard |
+access |
+提示词审查在选实例之前 |
+
+1071 / 1070 |
+ai-prompt-template / ai-prompt-decorator |
+rewrite |
+拼提示词 |
+
+1060 |
+ai-rag |
+access |
+检索增强 |
+
+1041 / 1040 |
+ai-proxy-multi / ai-proxy |
+access（选实例）+ log |
+决定回源目标 |
+
+1035 |
+ai-cache |
+access / header_filter / body_filter / log |
+查缓存、缓冲响应、落库 |
+
+1031 |
+ai-aws 内容审查 |
+access + lua_body_filter |
+响应侧审查；其 access 排在限流前 |
+
+1030 |
+ai-rate-limiting |
+access / log |
+限流 |
+
+1029 / 1028 |
+ai-aliyun 内容审查、ai-lakera-guard |
+access + lua_body_filter |
+响应侧审查；其 access 排在限流后 |
+
+有两个容易忽略的细节：
+
+- 真正回源不在 access 阶段。 ai-proxy 的 access 只做三件事：识别客户端协议、选定实例、把 ctx.bypass_nginx_upstream 置为 true。这个标记让 handle_upstream 跳过 nginx 自己的 upstream 模块（不 proxy_pass），只跑一遍 before_proxy 阶段就返回。回源、协议转换、流式解析和失败重试都在 ai-proxy/base.lua 的 before_proxy 里，多实例版本把 retry_on_error 作为回调传进去。
+
+- 响应侧审查不是阶段钩子。 内容审查插件实现的是 lua_body_filter，不是 body_filter，所以 nginx 的 body_filter 阶段不会调用它们。真正触发它的是 provider：ai-providers/base.lua 拿到上游响应后主动调 plugin.lua_response_filter，后者遍历插件逐个执行 lua_body_filter，插件可以返回状态码和替代 body。非流式在响应体解析完、token 用量算完之后调一次，此时响应还没发给客户端，插件能改状态码、整体替换；流式按转换后的每个 SSE chunk 调一次。触发权在 provider 手里，所以 ai-cache 在 access 命中直接结束时，provider 根本没被调用，响应审查一次都不会跑。
+
+AISIX 没有插件层。build_router 把路径直接绑到处理函数，入口面比 APISIX 的 AI 插件宽：模型类（/v1/chat/completions、/v1/messages、/v1/responses、/v1/embeddings、/v1/rerank、/v1/images/*、/v1/audio/*、/v1/videos、/v1/realtime WebSocket）、作业类（/v1/files、/v1/batches、/v1/fine_tuning/jobs），以及 /mcp 和 /a2a 两个网关面。chat_completions 是一条直线：输入审查 → 请求级限流预留 → dispatch 里查缓存 → 逐目标预留 → 回源 → 输出审查 → 按实际 token 提交。
+
+ APISIX 与 AISIX 的模型请求处理架构
+ APISIX 匹配通用路由后分阶段运行插件，由 AI 代理插件调用模型；AISIX 从内置模型接口进入处理链，读取模型、调用方和策略资源，再选择上游目标及凭证。
+
+ APISIX
+ AISIX
+
+ 通用网关
+ AI 网关
+
+ 模型请求
+ 模型请求
+ 通用路由
+ 内置模型接口
+ 按阶段运行插件
+ 执行端点的内置处理链
+ 模型服务
+ 模型服务
+
+ 匹配路由并合并插件配置
+ 请求路径对应专用处理函数
+ 鉴权、限流按插件阶段执行
+ AI 代理回源并触发响应审查
+ 按调用方和模型应用策略
+ 处理选路、协议适配和响应
+ 目标来自 AI 代理实例配置
+ 目标和凭证由模型资源关联
+
+ 图 1｜两列分别是 APISIX 和 AISIX 的模型请求路径。橙框标出策略执行的位置。窄屏可左右滑动。
+
+图里橙框那一层，APISIX 是按优先级排好的插件列表，AISIX 是 handler 里写死的语句顺序。上面两条细节（回源在 before_proxy、响应审查由回源方触发）是 2.1 和 2.6 的前提。
+
+结论很直接：APISIX 换执行顺序是改配置，AISIX 换执行顺序是改代码。 想在 AISIX 的处理链中间插一段自己的逻辑，要么改源码，要么在它前面再放一层网关。
+
+这句话既是 AISIX 最大的缺点，也是这些优点的来源。顺序写在代码里，就不会被配置排错：缓存查找一定发生在限流预留之后，输出审查一定发生在回源之后，每条策略拿到的都是同一个请求上下文。APISIX 的顺序是配置出来的，所以既能随便换，也能排错。
+
+1.2 配置长什么样
+
+APISIX 的模型实例是 ai-proxy / ai-proxy-multi 插件配置里的 instances，里面同时装着 provider、凭证（auth）、模型参数和 override；调用方身份靠 Consumer。要按调用方限流，就给每个 Consumer 挂一份 ai-rate-limiting 配置。
+
+AISIX 把它们拆成独立资源，彼此用资源 id 引用：
+
+- Model：display_name（调用方写的名字）、provider、model_name（上游模型）、provider_key_id（指向 ProviderKey 的资源 id，模型本身不存密钥；请求时 resolve_provider_key 按 id 去快照里查，查不到就 400）。
+
+- ApiKey：allowed_models（单 * 通配）、allowed_model_ids（按资源 id 授权，改模型名不影响授权）、allow_all_models、team_id、user_id、内联 rate_limit。两个列表都为空时这个密钥一个模型也用不了，模型访问是显式授予的。
+
+- ProviderKey：上游密钥和 api_base。
+
+- RateLimitPolicy / CachePolicy / Guardrail：各自独立，路由时按请求归属匹配。
+
+1.3 配置怎么生效
+
+APISIX 有可写的 Admin API，配置存 etcd，插件热加载。
+
+AISIX 的配置是编译好的不可变快照，进程内用 ArcSwap 整体替换：写侧 store() 一次 swap 掉旧快照，读侧每个请求各自 load() 一次，不加锁，看到的要么是旧快照要么是新快照。etcd 模式下由 watch supervisor 增量应用 Put/Delete；压缩或断流时全量 resync；失败按 1→60s 退避重连；最后 handle.store 换掉整个快照。文件模式没有 watch，只在启动和 SIGHUP 读，解析失败就继续用旧配置并记 out_of_sync。差的是写入侧：/admin/v1/* 全是 GET，写请求返回 405 + Allow: GET，改配置只能直接写 etcd 或改文件后发 SIGHUP。
+
+1.4 执行模型：多进程共享内存 vs 单进程多线程
+
+前面三节比较处理链和配置模型。另一条独立差异是执行模型：请求由哪种执行单元处理，共享计数放在哪里，重计算占谁的时间。APISIX 的多 worker、shared dict 和事件循环已在《APISIX 多进程架构：优势、缺点与适用边界》展开，下面对照 AISIX 的对应实现，图 2 到图 7 都是左边 APISIX、右边 AISIX。
+
+AISIX 不是简单的「一个 Tokio 多线程运行时」。Linux 默认启用 thread_per_core，每个 proxy worker 是独立 OS 线程，有自己的 runtime 和 SO_REUSEPORT listener，runtime 用的是 new_current_thread；关闭这个选项后，才由 new_multi_thread 创建的服务运行时处理请求。两种模式的 worker 数默认都取 available_parallelism。默认 thread-per-core 下，一个连接仍固定在同一个服务线程上，长计算照样会拖住它；差异在于状态怎么共享、哪些计算被移出去。整体拓扑见图 2。
+
+ APISIX 多进程与 AISIX 单进程多线程的执行单元拓扑
+ APISIX 由 master 派生多个 worker 进程，每个进程有自己的 Lua 虚拟机和事件循环，共享计数放进跨进程的 shared dict；AISIX 默认 thread-per-core，同一地址上每个线程各有一个 SO_REUSEPORT listener，每个线程是独立 OS 线程、有自己的 runtime，连接固定绑定在一个服务线程上。
+
+ APISIX：多进程
+ AISIX：单进程多线程
+
+ nginx master
+ 每线程一个 listener（SO_REUSEPORT）
+ worker 1
+ worker 2
+ worker 3
+ 线程 1
+ 线程 2
+ 线程 3
+
+ 独立进程
+ 独立进程
+ 独立进程
+ 自己的 Lua VM
+ 自己的 Lua VM
+ 自己的 Lua VM
+ 独立 OS 线程
+ 独立 OS 线程
+ 独立 OS 线程
+ 自己的 runtime
+ 自己的 runtime
+ 自己的 runtime
+
+ shared dict：跨 worker 共享
+ 一个连接固定在同一个服务线程上
+
+ 关闭 thread_per_core → new_multi_thread
+ 两种模式都取 available_parallelism
+
+ 图 2｜执行单元拓扑：APISIX 是 master 派生的多 worker 进程，共享计数放在 shared dict；AISIX 默认 thread-per-core，单进程内是独立 OS 线程，同一地址上每个线程各有一个 SO_REUSEPORT listener，连接固定绑定服务线程。
+
+本地副本：配置快照和限流状态按进程共享，但不是所有资源都只有一份。 APISIX 默认 worker_processes = "auto"，每个 worker 的 lrucache、模块变量和常用 cosocket 连接池要分别维护，增加 worker 会增加这些副本。AISIX 把快照和 Arc<Limiter> 放在 ProxyStateInner 里，服务线程克隆 router 时共享这些句柄；默认 LocalStore 也明确标为 per-process。配置快照和本地限流 map 不按服务线程各建一份，见图 3。
+
+ 增加执行单元时，APISIX 复制副本而 AISIX 共享句柄
+ 左侧 APISIX 每增加一个 worker，就多出一份 lrucache、模块变量和 cosocket 连接池副本；右侧 AISIX 每增加一个服务线程，只是克隆 router 并指向同一份 ProxyStateInner，配置快照与 Arc<Limiter> 在进程内只有一份。
+
+ APISIX：加 worker，副本跟着复制
+ AISIX：克隆 router，共享句柄
+
+ 每个 worker 各自维护一份副本
+ 状态副本不跟着增
+ 增加 worker 就增加这些副本
+ 快照与限流状态按进程共享一份
+
+ worker 1
+ worker 2
+ worker 3
+ 线程 1
+ 线程 2
+ 线程 3
+
+ lrucache · 模块变量
+ cosocket 连接池
+ lrucache · 模块变量
+ cosocket 连接池
+ lrucache · 模块变量
+ cosocket 连接池
+
+ ProxyStateInner
+ 配置快照
+ Arc<Limiter>
+ 克隆 router 共享句柄
+ 不按线程各建一份
+ LocalStore per-process
+
+ 图 3｜增加执行单元时的副本：左侧每加一个 worker 就多出一份 lrucache、模块变量和常用连接池；右侧每加一个线程只是克隆 router，快照与限流状态仍指向同一份。
+
+连接池不能一概而论。默认 thread-per-core 模式给「没有连接覆盖的 Provider Key」使用线程自己的上游连接池，其他 client pool 才是进程级。所以准确的说法是「单实例内从进程隔离改成线程共享」，不是「所有缓存和连接都不再复制」，上游连接池落在哪一层见图 4。
+
+ 上游连接池在 APISIX 与 AISIX 中的层级
+ 左侧 APISIX：三个 worker 进程各有一个 cosocket 连接池，连接按先后分别落进各自进程的池，周期末尾的新连接仍落进这些池。右侧 AISIX：单个进程里三个线程各有一个池，供没有连接覆盖的 Provider Key 使用；其他 client pool 由线程共享，最后收到一条连接。橙色方块是落进池里的一条连接，两侧按同一顺序出现。
+
+ APISIX：连接池按 worker 进程各一份
+ AISIX：线程池与进程池分层
+
+ 请求落在哪个 worker，就用那个进程的池
+ 连接池按进程隔离，不跨 worker 共享
+ 没有连接覆盖的 Provider Key → 线程自己的池
+ 其他 client pool → 同进程线程共享
+
+ worker 1
+ worker 2
+ worker 3
+ 线程 1
+ 线程 2
+ 线程 3
+
+ cosocket 连接池
+ cosocket 连接池
+ cosocket 连接池
+ 线程自己的池
+ 线程自己的池
+ 线程自己的池
+ 其他 client pool（进程共享）
+
+ 单个进程
+ 橙色方块是落进池里的一条连接
+
+ 图 4｜上游连接池落在哪一层：左侧 APISIX 每个 worker 进程各有一份 cosocket 连接池，新连接继续落进自己进程的池；右侧 AISIX 单进程内，没有连接覆盖的 Provider Key 用线程自己的池，其他 client pool 由线程共享。橙色方块是落进池里的一条连接，动画演示的是落点与分层，不是耗时测量。
+
+限流锁：APISIX 是 shared dict 的字典级互斥，AISIX 是桶级互斥。 APISIX 的 local 限流用 limit_count.new(plugin_name, limit, window) 和 ngx.shared 保存计数及 reset 时间。shared dict 命中会更新 LRU，同一字典里的不同 key 也会竞争字典级锁；锁等待不挂起协程，会占住当前 worker。AISIX 的 LocalStore 是 DashMap<String, Arc<Mutex<KeyState>>>，acquire 先取桶，再锁这个桶的 KeyState。不同桶的计数状态不共用这把 mutex。这不是无锁：热点桶仍然串行，缩小的是计数状态的锁粒度，不是消除竞争，两种锁粒度见图 5。
+
+ APISIX 字典级锁与 AISIX 桶级锁的等待关系
+ 左侧 APISIX 的三个 key 都要穿过同一把 shared dict 字典锁，只能一个接一个通过；右侧 AISIX 的 key A 和 key C 同在桶 1、共用桶 1 的锁先后通过，key B 在桶 2 与它们同时通过。
+
+ A
+
+ B
+
+ C
+
+ A
+
+ B
+
+ C
+
+ APISIX：shared dict 字典级锁
+ AISIX：DashMap 桶级互斥
+
+ 锁
+ 锁
+ 锁
+
+ 字典锁
+ shared dict
+ 桶 1 · 一把锁
+ 桶 2 · 一把锁
+
+ 三个不同 key 的计数请求
+ A、C 在桶 1，B 在桶 2
+
+ 锁等待不挂起协程，会占住当前 worker
+ 不同桶并行，热点桶仍串行
+
+ 图 5｜计数状态的锁粒度：左侧三个 key 都要穿过同一把字典锁，只能排队通过；右侧 A、C 同桶先后通过，B 在另一个桶同时通过。动画演示的是谁在等谁，不是耗时测量。
+
+长计算：APISIX 靠插件控制单轮工作量，AISIX 单独移走了 token 估算。 APISIX 的普通 Lua 和 timer 在 worker 主线程执行，不主动让出的长计算会延迟同 worker 的其他请求。AISIX 把 token 估算放进独立 OS 线程池。池可用时，run 把大于 16 KiB 的估算交给线程池，请求等待结果；不超过 16 KiB 的任务仍在调用线程上算。每个池线程只有 SLOTS_PER_THREAD 指定的两个槽位，一个执行、一个排队，多出来的估算在请求侧等槽位，不会在线程池里积压。
+
+这也不是全量 offload。线程池创建失败时、流被提前中断时，都有 inline 路径；流式解析和审查规则也不会因为这个池自动获得独立 CPU。它解决的是「上游没报 usage 时，大响应的 token 估算拖住请求线程」这一类问题，占用关系见图 6。
+
+ 长计算在两种执行模型里占用的时间轴
+ 左侧 APISIX：长计算（插件逻辑、JSON 与 SSE 解析等）跑在 worker 主线程上，同线程的其他请求只能等它结束才开始；右侧 AISIX：大于 16 KiB 的 token 估算交给估算线程池，请求线程在等待期间继续处理其他请求。两侧不是同一段代码，共用同一条时间轴，比的是长计算占谁的时间。
+
+ APISIX：worker 主线程执行
+ AISIX：请求线程 + 估算池
+
+ worker 主线程
+ 请求线程 + 估算池
+
+ 请求 A：发起长计算
+ 同 worker 的其他请求 B
+ 其他请求 C
+ 独立计算池
+ 请求 A：发起 token 估算
+ 同线程的其他请求 B
+ 其他请求 C
+ 估算线程池（每线程 2 槽）
+
+ 长计算（插件逻辑、解析）
+ 等待
+ 等待
+ 没有这层：长计算只能在主线程
+ 等估算结果
+ token 估算（>16 KiB）
+
+ 时间 →
+ 时间 →
+
+ 普通 Lua 和 timer 都在 worker 主线程执行
+ 不主动让出就延迟同 worker 的其他请求
+ ≤16 KiB 仍在调用线程上算
+ 池创建失败、流提前中断时走 inline
+
+ 图 6｜长计算占谁的时间：两侧共用同一条时间轴，橙色是执行、灰色是等待。左边长计算跑在 worker 主线程上，其他请求跟着排队；右边把 token 估算交给线程池，请求线程在等待期间继续处理别的请求。两侧不是同一段代码，动画比的是同一时钟下的占用关系，不是耗时排名。
+
+容量管理：APISIX 要防固定字典淘汰，AISIX 要防 key 只增不减。 APISIX 默认模板给 plugin-ai-rate-limiting 和 reset-header 各 10m；滑动窗口写入发生强制淘汰时，会记录 forcible 警告。AISIX 的本地 DashMap 没有配置固定容量，local_key_count 上方直接写着 Never shrinks：key 的状态保留到进程生命周期结束。2.2 那些策略与维度的组合因此会沉淀成进程内存。网关把 key 数注册为 ratelimit_local_keys，随 Prometheus scrape 暴露。这条不是 AISIX 的单纯优势：问题从「固定空间可能挤掉有效计数」换成了「key 基数持续增长」，两个方向见图 7。
+
+ APISIX 固定字典的强制淘汰与 AISIX key 只增不减
+ 左侧 APISIX 的 shared dict 容量固定，新 key 写满时挤掉有效计数并记录 forcible 警告；右侧 AISIX 的本地 DashMap 没有配置固定容量，key 状态一直保留，行数随时间往下长，直到进程结束。
+
+ 旧 key
+
+ 新 key
+
+ forcible 警告
+
+ APISIX：固定容量，写满就淘汰
+ AISIX：key 只增不减
+
+ shared dict（默认 10m）
+ 本地 DashMap（无固定容量）
+
+ 每个 key 一份计数状态
+ 没有固定上限
+
+ 写满触发强制淘汰，挤掉有效计数
+ 问题：固定空间可能挤掉有效计数
+ key 状态保留到进程生命周期结束
+ 问题换成 key 基数持续增长
+
+ 图 7｜容量管理的两个方向：左侧固定容量写满就淘汰，有效计数被挤掉并记 forcible 警告；右侧没有固定容量，key 一直往下长，到进程结束才释放。两边都是取舍，不构成优劣判断。
+
+还有两条边界不能省。多线程不等于租户隔离。 估算池按 proxy worker 数建池，槽位全局共享，不按 api_key 或 team 预留 CPU；强隔离仍然要拆实例或加外部资源配额。
+
+进程内共享不等于集群共享。 本地计数按副本各自保存，N 个副本会把额度放大 N 倍；ArcSwap 也只解决进程内换快照，跨副本仍有 watch 传播窗口。
+
+这一节是机制对照，不是性能排名。锁粒度更小可能被热点桶抵消，独立估算池也引入了排队。是否迁移要用实际限流桶基数、响应大小和 worker / 线程数比较尾延迟与内存，不能只看「Rust 多线程」这个标签。
+
+1.5 故障案例对照：流式刷新与指标维护
+
+《一次升级引出两个独立缺陷：API7 AI 网关流式 500 与低流量 CPU 打满排查》可以用来检验上面的机制差异，但先要划清版本边界。流式 500 出现在 API7 3.9.19-patch.1；本文 APISIX 基线的 flush thread 已把 nothing to flush 单列为可容忍结果，只有其他 flush 错误才写入 flush_err，不会再把这个返回值当成断连。高 CPU 来自 nginx-lua-prometheus-api7 1.0.0-1 的索引同步回归；基线声明的依赖是 1.1.1-1，不是事故版本。所以这两个案例不是「AISIX 修复了 APISIX 现行缺陷」的证据。
+
+流式刷新：AISIX 的 chat 路径没有旧案例那条误判链。 旧链是「SSE 分片暂存 → 后台定时 ngx.flush(false) → 返回 nothing to flush → 误判断连并停止读上游」。AISIX 把 sse_stream 交给 Sse::new 生成响应，保活是 response 上可选的 KeepAlive；客户端取消后的用量记录由 response body 的 Drop guard 兜底。这里没有「根据一次空 flush 推断客户端断开」这一步。
+
+这只排除同一触发链，不排除其他流式缺陷。上游停顿、审查缓冲、客户端慢读或中途断开仍要用原始分片和时序做回归；200 已提交后，中途失败也不能换成另一个上游重试。
+
+指标维护：AISIX 换掉的是跨 worker 索引同步，不是基数成本。 旧故障里，每个 worker 的本地 KeyIndex 发现全局 delete_count 变化后，会扫描历史槽位；循环里的 shared dict get / ttl 又反复争锁。APISIX 基线仍由当前插件实现把带 expire 的指标放进 prometheus-metrics shared dict，升级时要核对实际依赖版本和回归用例。AISIX 的 Metrics 由 Arc 共享，recorder 按 generation 缓存注册 series 的快照。这套实现没有「各 worker 因删除计数失配而重扫共享历史槽位」的同步链。
+
+抓取也不是免费。每次 scrape，网关都要把内存里的计数器渲染成 Prometheus 拉取的文本，这步格式化本身要花 CPU。APISIX 把这一步挪出抓取路径：privileged agent 的后台 timer 周期跑 exporter_timer，collect 收集并渲染成文本写进 prometheus-cache shared dict，抓取时 get_cached_metrics 只读缓存返回，上一轮没跑完就跳过本轮。AISIX 是抓取触发渲染，用信号量把渲染限制为一次一个 scrape，再把渲染交给 blocking thread 并降低调度优先级。这些措施省掉的东西各不相同：APISIX 的抓取只读缓存，省掉的是每次抓取的重复渲染；AISIX 降的是调度干扰——渲染在低优先级线程上，不占请求所在的异步线程，争 CPU 时排在请求后面。两边都省不掉序列总量——总工作量仍随注册 series（指标名加一组标签值的组合）增长，两种触发方式见图 8。
+
+标签这侧是另一半：主要请求和用量标签取自路由模板、固定枚举和已配置资源，而不是客户端传入的任意值，客户端改参数造不出新 series；但配置资源本身也可以很多。
+
+ APISIX 预渲染缓存与 AISIX 抓取时渲染的触发方式
+ 左侧 APISIX：抓取到达时只读 prometheus-cache 返回，两个抓取可以同时读；后台 timer 周期渲染，与抓取互不触发。右侧 AISIX：抓取到达才触发渲染，信号量让三个抓取依次渲染，第二个和第三个先等待再渲染，渲染在低优先级线程上，async runtime 的请求继续处理。两侧共用同一条时间轴。
+
+ APISIX：预渲染 + 缓存
+ AISIX：按需渲染 + 信号量
+
+ 抓取只读 prometheus-cache，timer 周期预渲染
+ 抓取触发渲染；信号量一次一个，低优先级
+
+ 抓取 1
+ 抓取 2
+ 抓取 3
+ 后台 timer：周期渲染
+ 抓取 1
+ 抓取 2
+ 抓取 3
+ async runtime：请求继续
+
+ 读缓存
+ 读缓存
+ 读缓存
+ 等待
+ 等
+
+ 渲染
+ 渲染
+ 渲染
+ 渲染
+ 渲染
+ 渲染
+
+ 时间 →
+ 时间 →
+
+ 图 8｜抓取渲染的触发方式：左侧 APISIX 后台 timer 预渲染进缓存，抓取只读缓存，渲染与抓取互不触发；右侧 AISIX 抓取到达才触发渲染，信号量让三个抓取依次排队，渲染在低优先级线程上，async runtime 的请求继续处理。白色块是左侧的抓取事件，橙色是渲染，灰色是等待，右侧底部一排是继续处理的请求。两侧共用时间轴，演示触发与排队关系，不表示耗时。
+
+还有两条容量边界。WORKER_CACHE_CAPACITY 的 1024 限制的是每线程句柄缓存，不是整个指标 registry；counters 和 histograms 也不做 idle 退休。改名、资源组合增长和长期运行仍可能留下更多 series。实际观察 aisix_component_entries{component="metric_series"}；这个读数由 sync_memory 注册。应把它和进程内存、抓取耗时、请求尾延迟放在一起看。低 QPS 本身不能保证低指标成本。
+
+这两个案例不增加第二节的迁移理由，只增加第四节的验收项…
+
 ### 讲明白 HTTP/1.1、HTTP/2 与 HTTP/3：队头阻塞的三次手术
 
 - URL: https://jiankunking.com/http-versions-explained.html
@@ -1367,6 +1778,8 @@ AI 容量评估不能只看 QPS
 
 如果主要工作是等待上游响应、本地配置读取和简单改写，APISIX 比较合适。大量共享更新、重计算和持续流式加工，则需要重点检查锁竞争、事件循环阻塞和租户间相互影响。
 
+如果要继续比较 AISIX 如何放置这些状态和计算，见《AISIX 与 APISIX：架构差异、解决了哪些痛点、还缺什么》的 1.4 节；其中有 thread-per-core、桶级限流锁、独立 token 估算池和本地 key 容量风险的源码对照。
+
 上线前比较不同 worker 数下的吞吐、尾延迟、独占内存和连接复用，并让状态测试覆盖多轮过期、清理和重建。短时压测容易漏掉历史状态积累的成本。
 
 增加 worker 能分担请求，却不一定能解决共享锁竞争；把任务放进 timer，也不会让它脱离 worker 的事件循环。遇到性能问题时，应先确认时间花在计算、锁等待还是网络等待上，再决定如何调整。
@@ -1388,6 +1801,8 @@ AI 容量评估不能只看 QPS
 - 《Apache APISIX 架构分析》。
 
 - OpenResty shared dict 源码：ngx_http_lua_shdict_lookup 中可见有效条目命中后的 LRU 队列更新。源码链接指向主分支，排查生产问题时应核对实际版本。
+
+文章写作助手：MiMo 2.6 Flash + 2.6 Pro
 
 ### 从模型管理到 AI 网关：把资产、流量与成本串成闭环
 
@@ -1646,6 +2061,8 @@ Token 用量与调用明细 |
 - 协议转换：《AI 时代高效设计开发：Anthropic → OpenAI 协议转换插件实战》
 
 - 生产排查：《一次升级引出两个独立缺陷：API7 AI 网关流式 500 与低流量 CPU 打满排查》
+
+文章写作助手：MiMo 2.6 Flash + 2.6 Pro
 
 ### API7 AI 网关升级故障复盘：流式 500 与低流量 CPU 打满
 
@@ -6269,7 +6686,7 @@ I. 扩展性与可运维性（5%）
 - URL: https://jiankunking.com/runtime-behavior-blind-spots-an-ai-assisted-post-mortem-on-api7-ai-gateway-cpu-saturation-bugs.html
 - Content type: original
 - Published: 2026-05-16
-- Updated: 2026-10-17
+- Updated: 2026-12-15
 - Summary: 复盘 API7 / APISIX AI 网关的 CPU 饱和问题，从协程、流式背压和运行时行为寻找代码逻辑之外的盲区。记录如何借助 AI 扩展排查假设，再用源码、PR、实验和监控约束结论。
 - Categories: Debugging
 - Tags: AI Gateway, AI-Assisted-Debugging, API7, APISIX, Backpressure, CPU-Saturation, Coroutine, Lua, OpenResty, SSE
@@ -6314,7 +6731,7 @@ PR #13377 已反馈 |
 
 2026-05-19 ～ 2026-05-22 |
 PR #13391 |
-优化 SSE 解析和 flush 策略，并增加流式请求保护机制 |
+优化 SSE 解析和 flush 策略，并传播异步 flush 错误 |
 
 最初我试图找到一个可以解释全部现象的“根本原因”，后来发现这种归因方式本身就是误区。这几个 PR 实际上分别处理了四类问题：
 
@@ -6761,11 +7178,11 @@ PR #13391 的处理不是简单删除 flush，而是把几种机制拆开：
 
 - 传播异步 flush 错误；
 
-- 增加最大流持续时间和最大响应字节数保护；
-
 - 继续保留 ngx.sleep(0) 作为公平性保护。
 
-这个设计恰好说明：
+可选的 max_stream_duration_ms 和 max_response_bytes 则由 PR #13250 引入，不是 #13391 新增。它们在收到并处理 chunk 后检查，不是上游完全停顿时独立触发的定时器；字节上限统计的是已从上游读取的字节，也不是下游未发送缓冲量。
+
+这些机制恰好说明：
 
 1
 2
@@ -6875,7 +7292,7 @@ abort propagation、关闭上游 |
 
 资源上界 |
 异常长流或大响应无限消耗资源 |
-duration/bytes/buffer limit |
+duration/bytes/SSE remainder limit |
 
 背压 |
 上游长期快于下游 |
@@ -7141,7 +7558,11 @@ AI 可以快速生成假设、解释机制和设计实验，但必须用准确�
 
 真正需要培养的能力，不是背诵“哪里应该加一个 ngx.sleep(0)”，而是面对任何事件驱动系统时，都主动追问：执行权何时归还？数据在哪里缓冲？重复工作发生了几次？取消如何传播？资源上界在哪里？
 
+如果要对照这些机制在 AISIX chat / OpenAI bridge 中的所有权、反序列化和背压实现，见《AISIX 与 APISIX：架构差异、解决了哪些痛点、还缺什么》的 1.6 节。该节使用固定提交比较修复后的 APISIX 基线，不把本文列出的历史 PR 当成现行缺陷。
+
 参考资料
+
+- APISIX PR #13250：增加流式持续时间和响应字节数上限
 
 - APISIX PR #13254：客户端断开时终止上游流
 
