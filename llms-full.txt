@@ -21,7 +21,7 @@ Generated from 179 indexable articles. Each entry keeps its canonical URL and co
 - Content type: original
 - Published: 2026-12-12
 - Updated: 2026-12-12
-- Summary: 用固定源码版本对比两个 AI 网关：APISIX 的插件优先级链与 AISIX 的内置处理链在架构上差在哪， AISIX 修掉了 APISIX 的哪些具体行为（缓存命中绕过限流与审查、限流开箱只有实例一个维度、失败切换对不上账、 选路没有成本维度），以及开源 AISIX 仍然缺失的能力（预算、配置写入、凭证加密等）。
+- Summary: 用固定源码版本对比两个 AI 网关：APISIX 的插件优先级链与 AISIX 的内置处理链在架构上差在哪， AISIX 修掉了 APISIX 的哪些具体行为（缓存命中绕过限流与审查、按调用方 × 模型限流要自己拼、失败切换对不上账、 选路没有成本维度），以及开源 AISIX 仍然缺失的能力（预算、配置写入、凭证加密等）。
 - Categories: AI
 - Tags: AI Gateway, API7, APISIX, Gateway, LLM, 源码
 
@@ -37,7 +37,7 @@ APISIX 用插件拼出模型请求的处理链，顺序由优先级决定；AISI
 
 1.1 一个请求怎么被拆开
 
-APISIX 匹配到路由后，把插件按 priority 降序排好，再按阶段依次执行。基线版本里 AI 相关插件一共 12 个，优先级写死在各插件文件里：
+APISIX 匹配到路由后，把插件按 priority 降序排好，再按阶段依次执行。基线版本里 AI 相关插件一共 12 个，优先级写死在各插件文件里。下表按优先级排列，但实际执行先分阶段、阶段内再按优先级：rewrite 阶段整体早于 access 阶段，所以 1071 / 1070 的 rewrite 钩子比 1073 的 access 钩子先跑。
 
 优先级
 插件
@@ -126,7 +126,7 @@ AISIX 没有插件层。build_router 把路径直接绑到处理函数，入口�
 
  图 1｜两列分别是 APISIX 和 AISIX 的模型请求路径。橙框标出策略执行的位置。窄屏可左右滑动。
 
-图里橙框那一层，APISIX 是按优先级排好的插件列表，AISIX 是 handler 里写死的语句顺序。上面两条细节（回源在 before_proxy、响应审查由回源方触发）是 2.1 和 2.6 的前提。
+图里橙框那一层，APISIX 是按优先级排好的插件列表，AISIX 是 handler 里写死的语句顺序。上面两条细节（回源在 before_proxy、响应审查由回源方触发）是 2.1 和 2.5 的前提。
 
 结论很直接：APISIX 换执行顺序是改配置，AISIX 换执行顺序是改代码。 想在 AISIX 的处理链中间插一段自己的逻辑，要么改源码，要么在它前面再放一层网关。
 
@@ -140,7 +140,7 @@ AISIX 把它们拆成独立资源，彼此用资源 id 引用：
 
 - Model：display_name（调用方写的名字）、provider、model_name（上游模型）、provider_key_id（指向 ProviderKey 的资源 id，模型本身不存密钥；请求时 resolve_provider_key 按 id 去快照里查，查不到就 400）。
 
-- ApiKey：allowed_models（单 * 通配）、allowed_model_ids（按资源 id 授权，改模型名不影响授权）、allow_all_models、team_id、user_id、内联 rate_limit。两个列表都为空时这个密钥一个模型也用不了，模型访问是显式授予的。
+- ApiKey：allowed_models（按模型名匹配，支持含一个 * 的通配，如 gpt-4o*）、allowed_model_ids（按资源 id 授权，改模型名不影响授权）、allow_all_models、team_id、user_id、内联 rate_limit。allowed_model_ids 只要出现（包括空数组）就以它为准，allowed_models 被忽略；两个都不写时这个密钥一个模型也用不了，模型访问是显式授予的。
 
 - ProviderKey：上游密钥和 api_base。
 
@@ -159,7 +159,7 @@ AISIX 的配置是编译好的不可变快照，进程内用 ArcSwap 整体替�
 AISIX 不是简单的「一个 Tokio 多线程运行时」。Linux 默认启用 thread_per_core，每个 proxy worker 是独立 OS 线程，有自己的 runtime 和 SO_REUSEPORT listener，runtime 用的是 new_current_thread；关闭这个选项后，才由 new_multi_thread 创建的服务运行时处理请求。两种模式的 worker 数默认都取 available_parallelism。默认 thread-per-core 下，一个连接仍固定在同一个服务线程上，长计算照样会拖住它；差异在于状态怎么共享、哪些计算被移出去。整体拓扑见图 2。
 
  APISIX 多进程与 AISIX 单进程多线程的执行单元拓扑
- APISIX 由 master 派生多个 worker 进程，每个进程有自己的 Lua 虚拟机和事件循环，共享计数放进跨进程的 shared dict；AISIX 默认 thread-per-core，同一地址上每个线程各有一个 SO_REUSEPORT listener，每个线程是独立 OS 线程、有自己的 runtime，连接固定绑定在一个服务线程上。
+ APISIX 由 master 派生多个 worker 进程，每个进程有自己的 Lua 虚拟机和事件循环，共享计数放进跨进程的 shared dict；AISIX 默认 thread-per-core，同一地址上每个线程各有一个 SO_REUSEPORT listener，每个线程是独立 OS 线程、有自己的 runtime，连接固定绑定在接入它的线程上；关闭 thread_per_core 后改用 new_multi_thread，任务可以在线程间迁移。
 
  APISIX：多进程
  AISIX：单进程多线程
@@ -187,12 +187,12 @@ AISIX 不是简单的「一个 Tokio 多线程运行时」。Linux 默认启用 
  自己的 runtime
 
  shared dict：跨 worker 共享
- 一个连接固定在同一个服务线程上
+ 默认：连接固定在接入它的线程上
 
  关闭 thread_per_core → new_multi_thread
- 两种模式都取 available_parallelism
+ 此时任务可在线程间迁移，不再固定
 
- 图 2｜执行单元拓扑：APISIX 是 master 派生的多 worker 进程，共享计数放在 shared dict；AISIX 默认 thread-per-core，单进程内是独立 OS 线程，同一地址上每个线程各有一个 SO_REUSEPORT listener，连接固定绑定服务线程。
+ 图 2｜执行单元拓扑：APISIX 是 master 派生的多 worker 进程，共享计数放在 shared dict；AISIX 默认 thread-per-core，单进程内是独立 OS 线程，同一地址上每个线程各有一个 SO_REUSEPORT listener，连接固定在接入它的线程上。「连接固定」只对默认模式成立，关闭 thread_per_core 后的 new_multi_thread 运行时会在线程间调度任务。
 
 本地副本：配置快照和限流状态按进程共享，但不是所有资源都只有一份。 APISIX 默认 worker_processes = "auto"，每个 worker 的 lrucache、模块变量和常用 cosocket 连接池要分别维护，增加 worker 会增加这些副本。AISIX 把快照和 Arc<Limiter> 放在 ProxyStateInner 里，服务线程克隆 router 时共享这些句柄；默认 LocalStore 也明确标为 per-process。配置快照和本地限流 map 不按服务线程各建一份，见图 3。
 
@@ -382,7 +382,7 @@ AISIX 不是简单的「一个 Tokio 多线程运行时」。Linux 默认启用 
 
 指标维护：AISIX 换掉的是跨 worker 索引同步，不是基数成本。 旧故障里，每个 worker 的本地 KeyIndex 发现全局 delete_count 变化后，会扫描历史槽位；循环里的 shared dict get / ttl 又反复争锁。APISIX 基线仍由当前插件实现把带 expire 的指标放进 prometheus-metrics shared dict，升级时要核对实际依赖版本和回归用例。AISIX 的 Metrics 由 Arc 共享，recorder 按 generation 缓存注册 series 的快照。这套实现没有「各 worker 因删除计数失配而重扫共享历史槽位」的同步链。
 
-抓取也不是免费。每次 scrape，网关都要把内存里的计数器渲染成 Prometheus 拉取的文本，这步格式化本身要花 CPU。APISIX 把这一步挪出抓取路径：privileged agent 的后台 timer 周期跑 exporter_timer，collect 收集并渲染成文本写进 prometheus-cache shared dict，抓取时 get_cached_metrics 只读缓存返回，上一轮没跑完就跳过本轮。AISIX 是抓取触发渲染，用信号量把渲染限制为一次一个 scrape，再把渲染交给 blocking thread 并降低调度优先级。这些措施省掉的东西各不相同：APISIX 的抓取只读缓存，省掉的是每次抓取的重复渲染；AISIX 降的是调度干扰——渲染在低优先级线程上，不占请求所在的异步线程，争 CPU 时排在请求后面。两边都省不掉序列总量——总工作量仍随注册 series（指标名加一组标签值的组合）增长，两种触发方式见图 8。
+抓取也不是免费。每次 scrape，网关都要把内存里的计数器渲染成 Prometheus 拉取的文本，这步格式化本身要花 CPU。APISIX 把这一步挪出抓取路径：privileged agent 的后台 timer 周期跑 exporter_timer，collect 收集并渲染成文本写进 prometheus-cache shared dict，抓取时 get_cached_metrics 只读缓存返回，上一轮没跑完就跳过本轮。AISIX 是抓取触发渲染，用信号量把渲染限制为一次一个 scrape，再把渲染交给 blocking thread 并降低调度优先级。这些措施省掉的东西各不相同：APISIX 的抓取只读缓存，省掉的是每次抓取的重复渲染；AISIX 降的是调度干扰：渲染在低优先级线程上，不占请求所在的异步线程，争 CPU 时排在请求后面。两边都省不掉的是序列总量，总工作量仍随注册 series（指标名加一组标签值的组合）增长。两种触发方式见图 8。
 
 标签这侧是另一半：主要请求和用量标签取自路由模板、固定枚举和已配置资源，而不是客户端传入的任意值，客户端改参数造不出新 series；但配置资源本身也可以很多。
 
@@ -420,11 +420,7 @@ AISIX 不是简单的「一个 Tokio 多线程运行时」。Linux 默认启用 
  时间 →
  时间 →
 
- 图 8｜抓取渲染的触发方式：左侧 APISIX 后台 timer 预渲染进缓存，抓取只读缓存，渲染与抓取互不触发；右侧 AISIX 抓取到达才触发渲染，信号量让三个抓取依次排队，渲染在低优先级线程上，async runtime 的请求继续处理。白色块是左侧的抓取事件，橙色是渲染，灰色是等待，右侧底部一排是继续处理的请求。两侧共用时间轴，演示触发与排队关系，不表示耗时。
-
-还有两条容量边界。WORKER_CACHE_CAPACITY 的 1024 限制的是每线程句柄缓存，不是整个指标 registry；counters 和 histograms 也不做 idle 退休。改名、资源组合增长和长期运行仍可能留下更多 series。实际观察 aisix_component_entries{component="metric_series"}；这个读数由 sync_memory 注册。应把它和进程内存、抓取耗时、请求尾延迟放在一起看。低 QPS 本身不能保证低指标成本。
-
-这两个案例不增加第二节的迁移理由，只增加第四节的验收项…
+ 图 8｜抓取渲染的触发方式：左侧 APISIX 后台 timer 预渲染进缓存，抓取只读缓存，渲染与抓取互不触发；右侧 AISIX 抓取到达才触发渲染，信号量让三个抓取依次排队，渲染在低优先级线程上，async runtime 的请求继续处理。白色块是左侧的抓取事件，橙色是渲染，灰色是等待，右侧底部一排是继续处理的请求。两侧共用时间轴，演示触发与排队关系，不表示…
 
 ### 讲明白 HTTP/1.1、HTTP/2 与 HTTP/3：队头阻塞的三次手术
 
