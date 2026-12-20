@@ -6,6 +6,21 @@
   document.querySelectorAll('[data-zoom-figure]').forEach(function (figure) {
     var buttons = figure.querySelectorAll('[data-zoom-view]');
     var panels = figure.querySelectorAll('[data-zoom-panel]');
+    var originalPanel = figure.querySelector('[data-zoom-panel="original"]');
+
+    // 原图默认 lazy + hidden，首次点击要等网络；指针移入按钮时提前预取，
+    // 点击时直接命中缓存，消除约 0.8s 的空白。
+    var preloadOriginal = function () {
+      if (!originalPanel || originalPanel.preloaded) return;
+      originalPanel.preloaded = true;
+      var pre = new Image();
+      pre.src = originalPanel.currentSrc || originalPanel.src;
+    };
+    var originalButton = figure.querySelector('[data-zoom-view="original"]');
+    if (originalButton) {
+      originalButton.addEventListener('mouseenter', preloadOriginal);
+      originalButton.addEventListener('focus', preloadOriginal);
+    }
 
     buttons.forEach(function (button) {
       button.addEventListener('click', function () {
