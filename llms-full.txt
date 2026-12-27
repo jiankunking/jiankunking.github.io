@@ -1,6 +1,6 @@
 # 衣舞晨风（jiankunking）: full content index
 
-> 衣舞晨风（jiankunking）的工程实践博客，记录 AI 网关、APISIX / API7、Elasticsearch 和 Go 系统中的真实故障、架构取舍与性能优化，分享源码、实验和监控支撑的排查过程。
+> 衣舞晨风（jiankunking）的工程实践博客，记录 AI 网关、APISIX / API7、Elasticsearch 和 Go 系统中的真实故障、架构取舍与性能优化，从问题现场出发，用源码、实验和监控支撑排查过程。
 
 Canonical site: https://jiankunking.com/
 Author: 衣舞晨风（jiankunking）
@@ -3347,7 +3347,7 @@ AI助手在这次排查中帮了很大忙：代码追踪、日志分析、ES查�
 - URL: https://jiankunking.com/coding-agent-harness-landscape-and-selection.html
 - Content type: original
 - Published: 2026-09-05
-- Updated: 2026-11-29
+- Updated: 2026-12-26
 - Summary: 比较 OpenCode、Pi、DeepSeek Harness、Codex、Claude Agent SDK 和 OpenHands，区分独立运行、HTTP API 和会话管理，给出决策路径与建设量估算，并讨论接入业务时的职责边界和数据合规。
 - Categories: AI
 - Tags: AI Agent, Agent Runtime, Codex, DeepSeek Harness, Harness Engineering, Hermes Agent, MCP, OpenClaw, OpenCode, Pi
@@ -3361,8 +3361,9 @@ Key takeaways:
 - 已有 CLI 可以先作为工具接入；稳定后应增加 Schema、权限和审计，核心能力再逐步封装成 Harness 原生工具，共享能力则放到 MCP。
 - 业务侧最好定义自己的 Task、Run、Event 和 Result，再通过 Adapter 接不同 Runtime。
 - 接入 Runtime 和建成可生产的服务是两件事：不同路线的建设量能差出一个量级，数据脱敏、留存和审计要提前确认，不要留到上线前。
-- OpenClaw、Hermes Agent 这类一体化助手适合自己部署长驻助手，但会话模型和安全假设不适合多租户业务后端；OpenClaw Enterprise 在补多租户和硬安全边界，但仍是 pre-1.0 试点。
+- OpenClaw、Hermes Agent 这类一体化助手适合自己部署长驻助手，但会话模型和安全假设不适合多租户业务后端；OpenClaw Enterprise 仍是 pre-1.0 试点。
 - 11 月复核：Pi 扩展层、DeepSeek Harness、OpenCode SDK、Claude Agent SDK 都出了新的破坏性或行为变更，“固定版本 + 按月做升级回归”要进排期。
+- 12 月复核：发版节奏从按月多次滑向按周、部分按日，“固定版本 + 升级回归”要按周排期；Hermes 已跨 1.0 且窗口内有 2 个 high 安全公告，OpenCode v2.6.0 又破坏性改写了 Server API 认证。
 
 Article text:
 
@@ -3372,13 +3373,13 @@ Article text:
 
 所以这篇不比“谁写代码更聪明”，只比两件事：怎么选，选完怎么接。
 
-先交代版本和边界。判断基于 2026 年 9 月的官方资料，核对版本是 OpenCode v1.18.31、Pi v0.85.1、DeepSeek Harness v0.1.6-alpha.2、Codex v0.155.0、Claude Agent SDK Python v0.2.156 / TypeScript v0.3.276、OpenHands v1.20.0、OpenClaw v2026.9.4、Hermes Agent v2026.9.14。领域变化快，接口以你实际采用的版本为准。2026 年 10 月 25 日和 11 月 29 日各做了一次复核：10 月的变化集中在 OpenCode 2、Pi 1.0 和 DeepSeek Harness 0.2.x，11 月的变化集中在各家的升级破坏面和 OpenClaw 的内核归属，见下两节；正文里各节末尾也补了对应说明，没改的部分沿用 9 月的判断。
+先交代版本和边界。判断基于 2026 年 9 月的官方资料，核对版本是 OpenCode v1.18.31、Pi v0.85.1、DeepSeek Harness v0.1.6-alpha.2、Codex v0.155.0、Claude Agent SDK Python v0.2.156 / TypeScript v0.3.276、OpenHands v1.20.0、OpenClaw v2026.9.4、Hermes Agent v2026.9.14。领域变化快，接口以你实际采用的版本为准。2026 年 10 月 25 日、11 月 29 日和 12 月 26 日各做了一次复核：10 月的变化集中在 OpenCode 2、Pi 1.0 和 DeepSeek Harness 0.2.x，11 月的变化集中在各家的升级破坏面和 OpenClaw 的内核归属，12 月的变化集中在发版节奏和 Hermes 的大版本，见下三节；正文里各节末尾也补了对应说明，没改的部分沿用 9 月的判断。只想看结论，可以直接跳到「先说结论」一节。
 
-丑话说在前面：这是文档调研，不是实测。全文没有性能、并发、成本数据；“建设量”是量级判断，不是人月承诺。个别小节我只看过文档没跑过代码，会在文里直接标出来。
+丑话说在前面：这是文档调研，不是实测。全文没有性能、并发、成本数据；“建设量”是量级判断，不是人月承诺。个别小节我只看过文档没跑过代码，会在文里直接标出来——目前只有 OpenHands 一节。
 
 2026 年 10 月 25 日复核
 
-文章发了一个月，我把六款工具都复核了一遍。结论框架没有变化，但三个项目的版本和接口动得不小，先说清楚：
+文章发了一个月，我把八个项目都复核了一遍。结论框架没有变化，但三个项目的版本和接口动得不小，先说清楚：
 
 项目
 9 月核对版本
@@ -3422,15 +3423,15 @@ OpenClaw 出企业版；Hermes 主打零配置上手 |
 
 几条值得展开。
 
-OpenCode 2 是这一个月最大的变化。 10 月 11 日的 v1.19.0 只是过渡，提供 opencode upgrade --major 作为升级入口；随后发布的 OpenCode 2 有三个官方明确的破坏性变更：插件 API 重写（V1 插件不能直接运行）、Server API 和客户端契约重写（调用 V1 server API 的集成必须迁移到 V2 API 和新的 @opencode/client）、终端配置合并到全局 cli.json（首次启动自动迁移）。.opencode/ 里的 agent、命令、skill 等配置官方声称保持兼容。对本文的影响：“OpenCode 接入链路最短”仍然成立，但最短的那条路现在指向 V2 API；而这次迁移本身也证明了大版本切换的成本——“业务侧只依赖自己的接口”从最佳实践变成了必需品。另外 v1.19.1 移除了 session sharing，已有分享链接被禁用。
+OpenCode 2 是这一个月最大的变化。 10 月 11 日的 v1.19.0 只是过渡，提供 opencode upgrade --major 作为升级入口；随后发布的 OpenCode 2 有三个官方明确的破坏性变更：插件 API 重写（V1 插件不能直接运行）、Server API 和客户端契约重写（调用 V1 server API 的集成必须迁移到 V2 API 和新的 @opencode/client）、终端配置合并到全局 cli.json（首次启动自动迁移）。.opencode/ 里的 agent、命令、skill 等配置官方声称保持兼容。对本文的影响：“OpenCode 接入链路最短”仍然成立，但最短的那条路现在指向 V2 API；而这次迁移本身也证明了大版本切换的成本。另外 v1.19.1 移除了 session sharing，已有分享链接被禁用。
 
 Pi 发了 1.0，两件事和本文有关。 一是 MCP 内置了（通过新的 Codemode 沙箱机制），Pi 坚持了一年的“不需要 MCP”立场正式反转；二是 0.87.1 把那套不小心发出去的实验性 client/server 栈彻底移除了，@earendil-works/pi-server 等包不再发布，“没有原生 HTTP API、按不会有现成远程接口来规划”的判断可以写得更硬。另外有个实验性包 Pi Durable，面向长运行 agent 应用，值得留意但不适合现在押注。
 
-DeepSeek Harness 的警告应验了。 10 月版本一路推进到 0.2.1-rc.2，新增 Web 本机账号登录、密钥自动脱敏、对话压缩和 DeepSeek Search/Fetch API，但仍标 Developer Preview，期间还出现了一次真实的静默破坏性变更——细节放在后面 DeepSeek 小节讲。结论就是原文那句话：外面包一层 Adapter、固定版本跑影子任务，就是为这种事准备的。
+DeepSeek Harness 的警告应验了。 10 月版本一路推进到 0.2.1-rc.2，新增 Web 本机账号登录、密钥自动脱敏、对话压缩和 DeepSeek Search/Fetch API，但仍标 Developer Preview，期间还出现了一次真实的静默破坏性变更——细节放在后面 DeepSeek 小节讲。结论就是原文那句话：外面包一层 Adapter、固定版本跑一批影子任务（拿真实输入跑候选 Runtime，不影响线上），就是为这种事准备的。
 
 Codex 和 Claude Agent SDK 只是把“发版快”演得更充分。Codex 到 v0.163.0，App Server 补上了托管 daemon 重启、turn 生命周期里的后台压缩、并行只读工具和实时响应引导，服务封装的建设量略有下降；桌面版 Codex app 和云端触发的 Automations 也在推进。Claude Agent SDK 的 permissionMode 省略时的默认值在 9 月 30 日和 10 月 16 日各改了一次，fork subagent 改为默认开启——“接口频繁变，升级回归的时间别省”一个月后依然成立。
 
-OpenHands 到 v1.33.0，9 月起 Agent Profiles 可以按 agent 限定可用工具和 secrets，automations 可以带着这些 profile 跑，Docker runtime 给 agent 提供隔离工作区——本文“隔离够不够”关心的几件事，它是六款里答案最完整的。OpenClaw 推出了 Enterprise 版，完成了 OpenAI “Patch the Planet” 安全审计，新增 extended-stable 发布通道和功能成熟度记分卡；Hermes Agent 10 月 13 日的 v0.22 主打零配置上手（免费试用模型的引导对话、Connectors、一键本地模型、600 个插件目录），并成为 NVIDIA RTX Spark 的发布合作方，版本号也从日期制切回了 0.x 系列。一体化助手的定位都没变，但安全治理和上手门槛都在正规化。
+OpenHands 到 v1.33.0，9 月起 Agent Profiles 可以按 agent 限定可用工具和 secrets，automations 可以带着这些 profile 跑，Docker runtime 给 agent 提供隔离工作区——本文“隔离够不够”关心的几件事，它是六款里答案最完整的。OpenClaw 推出了 Enterprise 版，新增 extended-stable 发布通道和功能成熟度记分卡；Hermes Agent 10 月 13 日的 v0.22 主打零配置上手（免费试用模型的引导对话、Connectors、一键本地模型、600 个插件目录），并成为 NVIDIA RTX Spark 的发布合作方，版本号也从日期制切回了 0.x 系列。一体化助手的定位都没变，但安全治理和上手门槛都在正规化。
 
 2026 年 11 月 29 日复核
 
@@ -3476,17 +3477,73 @@ OpenClaw / Hermes Agent |
 stable 2026.11.12 / v0.23.5（11-27） |
 OpenClaw 内核基于 Pi 的说法过时，详见下文 |
 
-OpenCode 的 V2 线到 v2.4.2（11 月 26 日），10 月底以来 9 个版本。三大破坏性变更之外又累积了一批升级注意项：@opencode/ai 根导出改成 Promise API、TUI 插件的 OpenTUI 底线连续三次上调、托管策略 action 拆分（integration.use 拆出 mcp.use/skill.use/plugin.use）、experimental_image_generate 更名 generate_image、webfetch 的 “Always allow” 从“允许所有 URL”收窄为“仅该站点”、SDK 的插件加载契约在 v2.2.7 和 v2.4.0 之间反复了一次。能力侧值得记的：MCP Events 转正并可触发 automations、子代理默认后台并行、automations 转正、session.generate 直接返回 token 和费用、@opencode/sdk/workerd 可把 OpenCode 嵌进 Cloudflare Durable Object。服务端形态更清楚了：仍是单租户——一个密码、固定用户名 opencode，多租户和团队能力全在托管的 OpenCode Console（workspaces、SSO、托管策略，11 月起还能从 Console 一条命令接入 Claude Code、Codex、Pi 等其他 coding agent）。session sharing 确认永久移除，V2 也没有恢复。V1 维护线到 v1.19.6 仍在修 bug，桌面端会主动弹升级提议，官方未公布 EOL 日期。
+OpenCode 的 V2 线到 v2.4.2（11 月 26 日），10 月底以来 9 个版本。三大破坏性变更之外又累积了一批升级注意项：@opencode/ai 根导出改成 Promise API、TUI 插件的 OpenTUI 底线连续三次上调、托管策略 action 拆分（integration.use 拆出 mcp.use/skill.use/plugin.use）、experimental_image_generate 更名 generate_image、webfetch 的 “Always allow” 从“允许所有 URL”收窄为“仅该站点”、SDK 的插件加载契约在 v2.2.7 和 v2.4.0 之间反复了一次。能力侧值得记的：MCP Events 转正并可触发 automations、子代理默认后台并行、automations 转正、session.generate 直接返回 token 和费用、@opencode/sdk/workerd 可把 OpenCode 嵌进 Cloudflare Durable Objects。服务端形态更清楚了：仍是单租户——一个密码、固定用户名 opencode，多租户和团队能力全在托管的 OpenCode Console（workspaces、SSO、托管策略，11 月起还能从 Console 一条命令接入 Claude Code、Codex、Pi 等其他 coding agent）。session sharing 确认永久移除，V2 也没有恢复。V1 维护线到 v1.19.6 仍在修 bug，桌面端会主动弹升级提议，官方未公布 EOL 日期。
 
-Pi 到 v1.7.0（11 月 27 日），6 个版本。最硬的一条没变：官方文档确认可编程接口仍是 print mode、JSON event stream、stdio JSONL RPC 和 TypeScript SDK 四种，原生 HTTP API 依旧没有。变化集中在扩展层，而且是连续的破坏性变更：工具参数校验迁到 pi-schema（TypeBox 专有特性不再作用于工具参数）、GrepOperations.readFile 不再为上下文行调用、组件 render() 改返回只读数组、通知设置 API 拆分替换。写 Pi 扩展的团队要按“月度升级、逐项回归”排期。Pi Durable 仍是 experimental，但没停：10 月 16 日官方发了 Cloudflare Durable Objects 集成示例，npm 包跟主版本同步发到 1.7.0。MCP OAuth 默认改走 CIMD / 动态注册。
+Pi 到 v1.7.0（11 月 27 日），6 个版本。最硬的一条没变：官方文档确认可编程接口仍是 print mode、JSON event stream、stdio JSONL RPC 和 TypeScript SDK 四种，原生 HTTP API 依旧没有。变化集中在扩展层，而且是连续的破坏性变更：工具参数校验迁到 pi-schema（TypeBox 专有特性不再作用于工具参数）、GrepOperations.readFile 不再为上下文行调用、组件 render() 改返回只读数组、通知设置 API 拆分替换。写 Pi 扩展的团队要按“月度升级、逐项回归”排期。Pi Durable 仍是 experimental，但没停：10 月 16 日官方发了 Cloudflare Durable Objects 集成示例，npm 包跟主版本同步发到 1.7.0。
 
-DeepSeek Harness 推进到 v0.2.3-alpha.3（11 月 28 日），全部 release 仍是 Pre-release，README 的 “THERE WILL BE COMPATIBILITY-BREAKING CHANGES” 还挂着。顺带勘误：10 月复核记的 v0.2.1-rc.2 其实在 10 月 23 日已被 rc.3 取代。10 月那次静默破坏之后，这个月的破坏性变更倒是都写进了 release notes，但密度更高：Node 最低版本两次上调、自部署 SSH 协议 2 升 3、工具错误码统一改名、working_directory 移除改 enter_worktree/exit_worktree、Python PTC 支持移除、工具扩展接口改为可组合注册表、SDK 恢复会话支持 permissionMode 覆盖。功能侧扩张也快：插件市场支持 Git 私有仓库来源、飞书/企业微信/钉钉/腾讯文档等连接器、GitHub PR / GitLab MR 审阅页、Web 连接模式远程登录（登录链接/设备配对 + 连接鉴权 API）、实验性 SQLite 会话存储（SQL 事件查询、闲置会话归档）。结论不用改，反而更硬：值得试，Adapter 隔离层和固定版本跑影子任务就是为这种节奏准备的。
+DeepSeek Harness 推进到 v0.2.3-alpha.3（11 月 28 日），全部 release 仍是 Pre-release，README 的 “THERE WILL BE COMPATIBILITY-BREAKING CHANGES” 还挂着。顺带勘误：10 月复核记的 v0.2.1-rc.2 其实在 10 月 23 日已被 rc.3 取代。10 月那次静默破坏之后，这个月的破坏性变更倒是都写进了 release notes，但密度更高：Node 最低版本两次上调、自部署 SSH 协议 2 升 3、工具错误码统一改名、working_directory 移除改 enter_worktree/exit_worktree、工具扩展接口改为可组合注册表、SDK 恢复会话支持 permissionMode 覆盖。功能侧扩张也快：插件市场支持 Git 私有仓库来源、飞书/企业微信/钉钉/腾讯文档等连接器、GitHub PR / GitLab MR 审阅页、Web 连接模式远程登录（登录链接/设备配对 + 连接鉴权 API）、实验性 SQLite 会话存储（SQL 事件查询、闲置会话归档）。结论不用改，反而更硬：值得试，但 Adapter 隔离层和固定版本跑影子任务不能省。
 
 Codex 到 v0.172.0（11 月 24 日），约每周两个稳定版，alpha 每日滚动。App Server 这个月补的正是服务封装最需要的东西：codex exec --remote 在远端 app server 上启动/恢复会话、app-server --listen 加 WebSocket 鉴权选项（capability-token / signed-bearer-token）、单个工具的审批 reviewer、跨操作系统保留工作目录、codex exec resume 恢复 sandbox 权限。协议层没有标 Breaking 的变更，但 full-history resume/fork 响应已废弃（返回 deprecationNotice）、code_mode_host_grpc 废弃，WebSocket 传输官方仍标 experimental——“认证照样自己补”这句现在有了官方工具可补。Claude Agent SDK 到 Python v0.2.189 / TypeScript v0.3.332，permissionMode 省略时的默认值自 10 月 16 日定为 Manual 后没再改，10 月说的“一个月改两次”这次是零次。破坏性变更转移到别处：hook 选项必须是数组、query() 拒绝无法下发给 Claude Code 的选项、setPermissionMode() 签名变化、MCP servers 下发方式从命令行迁向 initialize 请求（旧方式已废弃）；另外 0.3.325 起 sandboxed Bash 不再自动批准。Anthropic 在 11 月 12 日发布了自托管 Managed Agents 私有测试版（cma-server + PostgreSQL），想把托管 Agent 放进自己网络的团队多了一个选项。
 
 OpenHands 到 v1.46.0（11 月 25 日），一个月 13 个版本。10 月说“隔离够不够它是答案最完整的”，这个月又往前走了一步：per-conversation Docker runtime 落地（每个会话独立 runtime），workspace 元数据和 pin/archive 状态持久化为服务端 conversation tags，历史会话不探测 runtime 就能加载。automations 补了 service account 运行、可见性控制、Bitbucket Data Center / Azure DevOps 模板。两个信号值得注意：v1.38.0 出现了 Enterprise 许可证横幅，商业化在推进；自托管的 agent-server 最低版本门槛从 1.57 抬到 1.63.1，组件版本要一起跟。
 
 一体化助手这边有一处勘误。 Hermes Agent 到 v0.23.5（11 月 27 日）：v0.23.0 是大版本，gateway 成为唯一会话权威（CLI/TUI/Desktop/编辑器/消息 bot 全部作为 client 接入），插件目录从约 600 涨到 1,050+ 并加了 Verified 层，v0.23.2 加了能活过 gateway 重启的 durable subagents；API Server 比 9 月写的成熟——OpenAI 兼容端点之外还有 Runs API（SSE + steer/approval）、Sessions REST API、Idempotency-Key 幂等和并发 run 上限。OpenClaw 则要修正我 9 月写的“内核基于 Pi”：官方运行时架构文档现在明确 “OpenClaw owns the built-in agent runtime”，不再依赖外部 agent 框架包，内置 runtime id 是 openclaw（旧别名 pi 只做归一化），残留的 Pi 痕迹只有 TUI 组件库。早期那条“Pi 那条路走得通”的旁证要打折扣了——它验证过，但下游项目踩完坑就自持内核了。版本通道也正规化：stable 2026.11.12、extended-stable 2026.10.34（官方称相当于 LTS）、beta 2026.12.1；Enterprise 版仍是 pre-1.0 试点；Trail of Bits 审计出了明细，24 个漏洞（0 Critical / 2 High / 16 Medium / 6 Low）全部修复。
+
+2026 年 12 月 26 日复核
+
+第三次复核，八个项目（发版数按 11 月底以来口径）。这次的共性是节奏：部分项目已经按日发版，但结论框架仍然没变。先看表：
+
+项目
+11 月复核版本
+12 月复核版本
+对本文的影响
+
+OpenCode |
+V2 v2.4.2 / V1 v1.19.6 |
+V2 v2.6.7（12-22）/ V1 无新版本 |
+v2.6.0 告别 Electron，Server API 认证破坏性改写；V1 十二月零发版 |
+
+Pi |
+v1.7.0 |
+v1.12.0（12-25） |
+原生 HTTP API 仍无，反向确认后判断可以定稿 |
+
+DeepSeek Harness |
+v0.2.3-alpha.3 |
+v0.4.0-alpha.2（12-26） |
+0.3.0 走到 rc.5 仍未转正；0.4.0 接口重构都附了升级指南 |
+
+Codex |
+v0.172.0 |
+v0.180.0（12-23） |
+12 个稳定版；codex exec 参数面大增，workspace-write 默认自动审批 review |
+
+Claude Agent SDK |
+Py 0.2.189 / TS 0.3.332 |
+Py 0.2.205 / TS 0.3.358（12-24） |
+mcpServersDelivery 默认改 'initialize'，MCP SDK v1 转 v2 |
+
+OpenHands |
+v1.46.0 |
+v1.60.0（12-24） |
+14 个版本零 Breaking；agent-server 门槛抬到 1.71.1 |
+
+OpenClaw / Hermes Agent |
+stable 2026.11.12 / v0.23.5 |
+stable 2026.12.21 / v1.1.1（12-24） |
+Hermes 跨过 1.0 并出安全公告；OpenClaw Enterprise 仍 pre-1.0 |
+
+OpenCode 到 v2.6.7（12 月 22 日），11 月底以来 13 个版本，V1 维护线十二月零发版。最大的变化是 v2.6.0（12 月 17 日，“Goodbye Electron”）：opencode_session cookie 不再签发也不再接受，浏览器会话要重新配对，API 客户端改用 Authorization: Basic；@opencode/ai 同步一批破坏性调整（错误归并到 AIError.*、移除 ai.object 等）。另有 Rust 原生 CLI 预览线 opencode-native 在 12 月连发 10 个 preview。session sharing 在 V2 依旧没有，服务端单租户形态 12 月无变化公告。接入链路最短的那条路一个月里又被动了一次——“业务侧只依赖自己的接口”更没得商量。
+
+Pi 到 v1.12.0（12 月 25 日），6 个版本。最硬的一条这次可以定稿了：官方 packages/ 目录没有 http 包、changelog 无相关条目，原生 HTTP API 确实没有，唯一的动静是社区 PRD issue #6383，还没实现。破坏性变更只剩两处、都在扩展层（1.8.0 的 getShellConfig() 返回值和 SessionManager.open() 默认目录、1.10.0 的 reachesTools 改 registerPendingNamespace()），“月度升级、逐项回归”的排期够用。Pi Durable 跟主版本同步发版，仍标 Experimental。
+
+DeepSeek Harness 推进到 v0.4.0-alpha.2（12 月 26 日），窗口内 9 个版本：0.3.0 从 alpha 走到 rc.5（12 月 23 日）仍未转正，README 的 “THERE WILL BE COMPATIBILITY-BREAKING CHANGES” 还挂着。0.4.0-alpha.1/2 的破坏面不小——AgentLoop.create 改 agents.create、Session fork 接口重构、移除 workflow/Ralph 工具和子代理结构化输出协议、Forge 拆成六个子服务、PTC 统一 scoped-repl——但每条都附了升级指南，和 10 月那次静默破坏形成对比。顺带一个值得记的发现：0.4.0-alpha.1 把 pi-ai 依赖跟着 Pi 升到了 1.11.0，模型层还在共用 Pi 生态，“下游踩完坑就自立门户”的旁证至少在这一层要打折。
+
+Codex 到 v0.180.0（12 月 23 日），12 个稳定版，节奏仍是约每周两个，alpha 每日滚动到 0.181.0-alpha.23。0.180.0 对服务封装直接有利：codex exec 补齐 --effort、--service-tier、--approvals-reviewer、--web-search，embedded app server 有了 SQLite 存储，MCP 长任务能在 TUI 和 exec 里看实时进度。一个默认值变化要留意：workspace-write 会话现在默认开自动审批 review。Claude Agent SDK 到 Python v0.2.205 / TypeScript v0.3.358（12 月 24 日），窗口内 Py 16 个、TS 22 个版本；TS 0.3.333（11 月 30 日）把 mcpServersDelivery 默认值定为 'initialize'——11 月说的“MCP 下发方式迁移”正式成为默认，自建 Claude Code 早于 2.1.326 的要显式设 'argv'；紧接着 MCP SDK 从 v1 弃用换 v2。“升级回归的时间别省”这个月从提醒变成了纪律。
+
+OpenHands 到 v1.60.0（12 月 24 日），11 月底以来 14 个版本，release notes 里没有一条 Breaking。代价在门槛上：minimumAgentServer 从 1.63.1 两次抬到 1.71.1（v1.58 起），11 月说的“组件版本要一起跟”变得更陡。另外把 LICENSE 逐字核对了一遍，仍是原封不动的 MIT——企业版许可信号目前只出现在 Enterprise 产品线，OSS 主仓没动。
+
+一体化助手这边，Hermes 跨了两个大版本。 v1.0.0 “Olympus”（12 月 8 日）破坏面不小：Webhook 签名强制 V2、飞书/微信/QQ/钉钉/企微/元宝六个消息平台移出 core 变插件、子代理取消 250 步上限，durable subagents 支持跨重启续跑；v1.1.0（12 月 23 日）把 skills.sh 和 ClawHub 下架为 skill 源、终端默认看不到 secrets、Docker 不再挂 home。插件目录从 1,051 涨到 2,918。要提醒的是窗口内有 3 个安全公告，其中 2 个 high：任何被允许的聊天用户可经 /goal gate add 执行宿主 shell 命令，dashboard git review 路由可任意覆盖文件（CVE-2026-153026）。OpenClaw 到 stable 2026.12.21，12 月几乎每日一发，stable 无公告级破坏性变更；Enterprise 仍是 pre-1.0、仓库零 release，runtime 归属无变化。定位判断都不变，但 Hermes 已经从“快速迭代的 0.x”变成“带着安全公告压力的 1.x”，pin 版本、留升级窗口这两件事的优先级要往前提。
 
 先说结论
 
@@ -3563,7 +3620,7 @@ LangGraph、AutoGen、PydanticAI、Semantic Kernel |
 
 一体化助手平台 |
 OpenClaw、Hermes Agent |
-自带 Agent 内核（或嵌入别家 Harness）、聊天渠道和定时任务的助手产品 |
+自带 Agent 内核、聊天渠道和定时任务的助手产品 |
 
 协议和基础设施 |
 MCP、ACP、A2A、Sandbox |
@@ -3573,81 +3630,7 @@ LangGraph 和 OpenCode 经常被放在一起比，其实不在一层。用 LangG
 
 OpenCode：现成的 Agent Backend
 
-我对 OpenCode 的终端界面兴趣不大，真正有用的是它把 Server、SDK、Session、事件和扩展这几块接到了一起。
-
-官方提供 opencode serve，业务侧通过 HTTP 创建 Session、发消息，SSE 收事件。工具可以用 Bash、Custom Tool、Plugin，或者接 MCP Server；Agent、Subagent、Skill 的配置方式也都现成。
-
-1
-2
-3
-4
-5
-6
-7
-8
-
- | Business Service
- │ HTTP / SSE
- ▼
-OpenCode Server
- ├── Agent / Skill
- ├── Custom Tool
- ├── Bash
- └── MCP Server
-
- |
-
-适合这样的团队：业务服务已经存在、不想为 Agent 改成 Node.js；希望 Runtime 独立部署；想先把任务、过程、结果跑通；模型还没定下来。
-
-要留意它的边界。它解决的是“一次任务怎么执行”，多租户隔离、任务排队、跨实例存储、凭证管理、故障恢复都不在职责内。内部原型直接用没问题；要承载大量用户和并发任务，外面还得补调度、权限、存储和运行隔离。
-
-10 月复核：OpenCode 2 把 Server API 和插件 API 都做了破坏性重写，V1 的调用方要迁到 V2 API 和 @opencode/client。接 V2 本身不难，但集成迁移窗口里把真实调用链路跑一遍验证，这一步不能省。
-
-11 月复核：V2 到 v2.4.2，SDK、插件、权限又累积一批升级注意项（详见 11 月复核小节）；服务端确认仍是单租户，多租户和团队能力走托管的 Console。
-
-Pi：可以嵌进产品的 Agent 内核
-
-Pi 和 OpenCode 的手感不一样。OpenCode 像一个能对外提供服务的进程，Pi 像一组小而清晰的构件。实用的接法有两种：
-
-- 在 TypeScript/JavaScript 服务里用 SDK，直接创建和控制 Agent Session；
-
-- 以 RPC 模式跑长驻进程，stdin/stdout 上用 JSONL 发命令、收事件。
-
-Session 这块有个小改动值得一提：v0.85.0 加了 SessionManager.inMemory()，能把外部系统存的会话条目恢复进来，自己做持久化省不少事。
-
-还有个插曲很能说明 Pi 的现状：0.85.0 不小心把内部实验性的 client/server 代码发了出去，0.85.1 马上退回到仅源码可用，到 0.87.1 干脆把整套实验性 server/client 栈正式移除，相关包不再发布。官方支持的接口就两个，本地 SDK 和 stdio RPC，原生 HTTP API 至今没有时间表。做架构时按“不会有现成远程接口”来规划，比等它补齐靠谱。
-
-10 月复核：Pi 在 10 月 1 日发了 1.0（复核时已到 v1.4.0），最大的变化是内置了 MCP——通过新的 Codemode 沙箱机制提供，坚持了一年的“不需要 MCP”立场正式反转。本文后面对 MCP 的用法描述不受影响，但“Pi 怎么用 MCP”从自己写扩展变成了开箱可用。另有一个实验性包 Pi Durable，面向长运行 agent 应用，留意即可，不适合现在押注。
-
-11 月复核：到 v1.7.0，原生 HTTP API 依旧没有（官方文档确认可编程接口仍是 SDK + JSONL RPC 那套），但扩展层一个月出了 4 处破坏性变更（详见 11 月复核小节）；Pi Durable 仍实验、持续发版。
-
-Extension 可以注册工具、命令和事件钩子，加上 Skill、Prompt Template、Package，做产品级组合比较顺手。想自己决定外部 API、UI、会话存储和任务状态、只复用 Agent Loop 的团队，Pi 是这几款里最合适的。
-
-代价也直接，企业控制面一样不给：认证、租户、数据库、Worker 调度、配额、运维接口，全要自己做。Go 或 Java 服务走 JSONL RPC 能接，但子进程退出、背压、重启、协议版本这些都得自己处理。
-
-一句话定位：自由度最高，建设量也最大。
-
-DeepSeek Harness：插件化值得看，变化也要留空间
-
-第一印象是 everything-is-a-plugin。官方定位就是插件化的 Agent Harness SDK，Session、工具、MCP、Sandbox、Plan、LLM 全是独立 package，按需替换组合。把“可替换”放在架构第一位，这点跟 OpenCode、Pi 都不一样。
-
-仓库主体 TypeScript，MIT 协议，9 月下旬 star 约 23 万。它同时提供 TypeScript 和 Python 两套进程外 SDK，CLI、Web、Plugin、ACP 都能用；v0.1.6-alpha.1 加了 Headless 模式，stdin 接任务、--session-id 续会话、--json 逐行输出运行事件，形态跟 Pi 的 JSONL RPC 很接近。Python 项目确实能接，但别把它理解成“面向 Python 团队的 Harness”。模型默认偏 DeepSeek，Anthropic、OpenAI、Kimi、GLM 也都接了。Session 支持持久化和回放，排查问题、恢复会话时好用。
-
-它就是个 Agent 运行时。训练、评测、微调都没有，别指望它提供模型迭代闭环。
-
-风险写在明面上：官方标着 Developer Preview，明说会有破坏性变更。9 月 17 日的 v0.1.6-alpha.2 为了支持会话多实例共存，改掉了客户端 Session 的 API 和 slot；插件依赖换成运行时解析、支持运行时卸载，发布说明干脆让开发者自查加载和卸载逻辑。上生产前，除了文末那张通用清单，还得单独验三件事：Plugin 和 SDK 升级的兼容性、多模型 Provider 够不够用、事件日志怎么落库和脱敏。
-
-我的建议是尽早试，但业务接口别直接依赖它当前的 SDK 类型。外面包一层 Adapter，升级或切回其他 Runtime 都从容得多。
-
-10 月复核：版本推进到 0.2.1-rc.2，新增 Web 本机账号登录、消息中密钥自动识别脱敏、对话压缩、DeepSeek Search/Fetch API 和 V4.1-Flash 适配，但 README 仍标 Developer Preview。期间发生了一次很能说明问题的破坏性变更：0.2.1 把账号模型路由改成服务端下发，升级后配置里残留的旧 models 字段会让插件静默加载失败，UI 只显示“暂无可用模型”（官方 Discussion #9952）。不迁移旧配置、不报错、失败是静默的——Adapter 隔离层和固定版本跑影子任务，就是为这种事准备的。
-
-11 月复核：到 v0.2.3-alpha.3，仍 Developer Preview；破坏性变更改为写进 release notes，但密度更高（Node 版本、SSH 协议、错误码、工作目录接口、Python PTC 都动了，详见 11 月复核小节）。
-
-Codex 和 Claude Agent SDK：定了平台就别折腾
-
-公司已经定了模型平台的话，“模型中立”就不是必选项。为了抽象而抽象，成本是真的。
-
-Codex 有非交互执行、SDK 和 App Server 三种用法，Thread、Turn、事件、审批、结构化输出、MCP、Sandbox 都能管；App Server 走 WebSocket 对外给 JSON-RPC，远程调用不用自己再包一层。Claude Agent SDK 把…
+我对 Open…
 
 ### 阅读六本大模型书的阶段性思考：一个 Token 如何变成答案
 
