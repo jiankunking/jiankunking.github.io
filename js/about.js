@@ -4,6 +4,14 @@
   var activeModal = null;
   var returnFocus = null;
 
+  // 弹窗目前嵌在正文 main 里，setBackgroundInert 只遍历 body 直属节点，
+  // main 会被整个跳过，背景 inert 实际不生效。这里在初始化时把弹窗提升为
+  // body 的直属节点：modal 是 position: fixed，DOM 位置变化不影响显示，
+  // 而 main 之后就能被正确 inert。
+  Array.prototype.forEach.call(document.querySelectorAll('.modal-overlay'), function (modal) {
+    if (modal.parentNode !== document.body) document.body.appendChild(modal);
+  });
+
   // 打开弹窗时把背景整体 inert，读屏与键盘 Tab 才不会跑到弹窗外面。
   // 浏览器不支持 inert 时该属性被忽略，原有的焦点陷阱仍然兜底。
   function setBackgroundInert(state) {
