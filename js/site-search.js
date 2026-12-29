@@ -12,7 +12,10 @@
   const results = dialog.querySelector('.site-search__results');
   const english = document.documentElement.lang === 'en';
   const previewPath = dialog.dataset.preview;
-  const selectedPath = () => full.checked ? CONFIG.path : previewPath;
+  // 全文分片按语言拆开：中文站加载 search.json，英文站加载 search-en.json，
+  // 勾选「搜索正文」时才请求，且只下载当前语言的分片。
+  const fullPath = dialog.dataset.full || CONFIG.path;
+  const selectedPath = () => full.checked ? fullPath : previewPath;
   const indexes = new Map();
   const escapeText = document.createElement('span');
   let opener;

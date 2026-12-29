@@ -2,15 +2,34 @@
 'use strict';
 
 (() => {
+  const english = document.documentElement.lang === 'en';
   const navigation = document.querySelector('.site-nav-toggle .toggle');
-  document.addEventListener('DOMContentLoaded', () => {
-    navigation?.addEventListener('click', () => {
-      navigation.setAttribute('aria-expanded', String(document.body.classList.contains('site-nav-on')));
+  const sidebar = document.querySelector('.sidebar-toggle');
+  const back = document.querySelector('.back-to-top');
+
+  // NexT 在父元素上切换菜单，侧栏也可由遮罩关闭。按实际状态同步按钮。
+  const syncControls = () => {
+    navigation?.setAttribute('aria-expanded', String(document.body.classList.contains('site-nav-on')));
+    sidebar?.setAttribute('aria-expanded', String(document.body.classList.contains('sidebar-active')));
+    if (back) back.tabIndex = back.classList.contains('back-to-top-on') ? 0 : -1;
+  };
+  const observer = new MutationObserver(syncControls);
+  observer.observe(document.body, { attributes: true, attributeFilter: ['class'] });
+  if (back) observer.observe(back, { attributes: true, attributeFilter: ['class'] });
+  if (sidebar) {
+    sidebar.tabIndex = 0;
+    sidebar.setAttribute('aria-label', english ? 'Toggle sidebar' : '切换侧栏');
+  }
+  syncControls();
+  for (const control of [sidebar, back]) {
+    control?.addEventListener('keydown', event => {
+      if (event.key !== 'Enter' && event.key !== ' ') return;
+      event.preventDefault();
+      control.click();
     });
-  });
+  }
 
   if (typeof NexT === 'undefined' || !NexT.utils) return;
-  const english = document.documentElement.lang === 'en';
   let status;
 
   // NexT still locates the code and initializes each block. Supply a native
