@@ -18,7 +18,7 @@
 <link rel="stylesheet" href="/lib/@fortawesome/fontawesome-free/css/all.min.css">
   <link rel="stylesheet" href="/lib/@fancyapps/ui/dist/fancybox/fancybox.css">
 
-<script class="next-config" data-name="main" type="application/json">{"hostname":"jiankunking.com","root":"/","images":"/images","scheme":"Mist","darkmode":false,"version":"8.29.1","exturl":false,"sidebar":{"position":"left","width_expanded":320,"width_dual_column":240,"display":"hide","padding":18,"offset":12},"hljswrap":true,"codeblock":{"theme":{"light":"default","dark":"stackoverflow-dark"},"prism":{"light":"prism","dark":"prism-dark"},"copy_button":{"enable":true,"style":"mac","show_result":true},"fold":{"enable":false,"height":500},"language":false},"bookmark":{"enable":false,"color":"#222","save":"auto"},"mediumzoom":false,"lazyload":false,"pangu":false,"comments":{"style":"tabs","active":"giscus","storage":true,"lazyload":true,"nav":null,"activeClass":"giscus"},"stickytabs":false,"motion":{"enable":false,"async":false,"duration":200,"transition":{"menu_item":"fadeInDown","post_block":"fadeIn","post_header":"fadeInDown","post_body":"fadeInDown","coll_header":"fadeInLeft","sidebar":"fadeInUp"}},"i18n":{"placeholder":"搜索...","empty":"没有找到任何搜索结果：${query}","hits_time":"找到 ${hits} 个搜索结果（用时 ${time} 毫秒）","hits":"找到 ${hits} 个搜索结果"},"path":"/search.json","localsearch":{"enable":true,"top_n_per_article":1,"unescape":false,"preload":false}}</script><script src="/js/config.js" defer></script>
+<script class="next-config" data-name="main" type="application/json">{"hostname":"jiankunking.com","root":"/","images":"/images","scheme":"Mist","darkmode":false,"version":"8.29.1","exturl":false,"sidebar":{"position":"left","width_expanded":320,"width_dual_column":240,"display":"hide","padding":18,"offset":12},"hljswrap":true,"codeblock":{"theme":{"light":"default","dark":"stackoverflow-dark"},"prism":{"light":"prism","dark":"prism-dark"},"copy_button":{"enable":true,"style":"mac","show_result":true},"fold":{"enable":true,"height":500},"language":false},"bookmark":{"enable":false,"color":"#222","save":"auto"},"mediumzoom":false,"lazyload":false,"pangu":false,"comments":{"style":"tabs","active":"giscus","storage":true,"lazyload":true,"nav":null,"activeClass":"giscus"},"stickytabs":false,"motion":{"enable":false,"async":false,"duration":200,"transition":{"menu_item":"fadeInDown","post_block":"fadeIn","post_header":"fadeInDown","post_body":"fadeInDown","coll_header":"fadeInLeft","sidebar":"fadeInUp"}},"i18n":{"placeholder":"搜索...","empty":"没有找到任何搜索结果：${query}","hits_time":"找到 ${hits} 个搜索结果（用时 ${time} 毫秒）","hits":"找到 ${hits} 个搜索结果"},"path":"/search.json","localsearch":{"enable":true,"top_n_per_article":1,"unescape":false,"preload":false}}</script><script src="/js/config.js" defer></script>
 
     <meta name="description" content="通过快递员类比解释TCP窗口机制，讨论发送窗口、接收窗口、MSS、确认策略和Window Scale，整理自《Wireshark网络分析就这么简单》。">
 <meta property="og:type" content="article">
@@ -197,7 +197,7 @@
   <nav class="site-state">
       <div class="site-state-item site-state-posts">
         <a href="/archives/">
-          <span class="site-state-item-count">179</span>
+          <span class="site-state-item-count">180</span>
           <span class="site-state-item-name">日志</span>
         </a>
       </div>
@@ -343,7 +343,7 @@
         <i class="far fa-clock"></i>
       </span>
       <span class="post-meta-item-text">阅读时长 &asymp;</span>
-      <span>3 分钟</span>
+      <span>3 分钟（不含代码块）</span>
     </span>
 </div>
 
@@ -365,7 +365,7 @@
 <p>快递送货的策略非常浅显，几乎人人可以理解，而TCP传输大块数据的策略却很少人懂。事实上这两者的原理是相似的。</p>
 <p>TCP显然不用电瓶车送包，但它也有“往返”的需要。因为发包之后并不知道对方能否收到，要一直等到确认包到达，这样就花费了一个往返时间。假如每发一个包就停下来等确认，一个往返时间里就只能传一个包，这样的传输效率太低了。最快的方式应该是一口气把所有包发出去，然后一起确认。但现实中也存在一些限制：接收方的缓存(接收窗口)可能一下子接受不了这么多数据；网络的带宽也不一定足够大，一口气发太多会导致丢包事故。所以，发送方要知道接收方的接收窗口和网络这两个限制因素中哪一个更严格，然后在其限制范围内尽可能多发包。这个一口气能发送的数据量就是传说中的TCP发送窗口。</p>
 <p>发送窗口对性能的影响有多大?一图胜千言，图1显示了发送窗口为1个MSS(即每个TCP包所能携带的最大数据量)和2个MSS时的差别。在相同的往返时间里，右边比左边多发了两倍的数据量。而在真实环境中，发送窗口常常可以达到数十个MSS。</p>
-<p><img src="/images/the-work-strategy-of-couriers-tcp-window/%E5%9B%BE1.png" alt="快递员的工作策略——TCP窗口" loading="eager" fetchpriority="high" decoding="async" width="911" height="546"></p>
+<p><img src="/images/the-work-strategy-of-couriers-tcp-window/%E5%9B%BE1.png" alt="快递员的工作策略——TCP窗口" loading="lazy" decoding="async" width="911" height="546"></p>
 <p>图2就是在真实环境中抓的包，抓包时服务器10.32.106.73正往客户端10.32.106.103发数据。由于服务器的发送窗口很大，所以收到读请求之后，它在没有客户端确认的情况下连续发了10个包。</p>
 <p><img src="/images/the-work-strategy-of-couriers-tcp-window/%E5%9B%BE2-optimized.webp" alt="快递员的工作策略——TCP窗口" loading="lazy" decoding="async" width="1263" height="363" srcset="/images/the-work-strategy-of-couriers-tcp-window/图2-optimized-480w.webp 480w, /images/the-work-strategy-of-couriers-tcp-window/图2-optimized-800w.webp 800w, /images/the-work-strategy-of-couriers-tcp-window/图2-optimized-1200w.webp 1200w, /images/the-work-strategy-of-couriers-tcp-window/图2-optimized.webp 1263w" sizes="(max-width: 767px) 100vw, (max-width: 1199px) 700px, (max-width: 1599px) 800px, 900px"></p>
 <p>接着我把客户端的接收窗口强制成2920,相当于两个TCP包能携带的数据量。从图3中可以看到客户端通过“win=2920”把自己的接收窗口告诉服务器。因此服务器把发送窗口限制为2920,每发两个包就停下来等待客户端的确认。同样一个14215字节的读操作，图2只用1个往返时间就完成了，而图3则用了6个。</p>
@@ -397,7 +397,7 @@
 <p><img src="/images/the-work-strategy-of-couriers-tcp-window/%E5%9B%BE6-optimized.webp" alt="5.经常听说“TCP Window Scale”这个概念，它究竟和接收窗口有何关系?" loading="lazy" decoding="async" width="1012" height="587" srcset="/images/the-work-strategy-of-couriers-tcp-window/图6-optimized-480w.webp 480w, /images/the-work-strategy-of-couriers-tcp-window/图6-optimized-800w.webp 800w, /images/the-work-strategy-of-couriers-tcp-window/图6-optimized.webp 1012w" sizes="(max-width: 767px) 100vw, (max-width: 1199px) 700px, (max-width: 1599px) 800px, 900px"></p>
 <p>接下来我们再看图7中的3号包。10.32.106.159声明它的接收窗口为“Window size value:183”,183乘以32得到5856,所以Wireshark就显示出“Win=5856”了。要注意Wireshark是根据Shiftcount计算出这个结果的，如果抓包时没有抓到三次握手，Wireshark就不知道该如何计算，所以我们有时候会很莫名地看到一些极小的接收窗口值。还有些时候是防火墙识别不了WindowScale,因此对方无法获得Shiftcount,最终导致严重的性能问题。</p>
 <p><img src="/images/the-work-strategy-of-couriers-tcp-window/%E5%9B%BE7-optimized.webp" alt="5.经常听说“TCP Window Scale”这个概念，它究竟和接收窗口有何关系?" loading="lazy" decoding="async" width="847" height="470" srcset="/images/the-work-strategy-of-couriers-tcp-window/图7-optimized-480w.webp 480w, /images/the-work-strategy-of-couriers-tcp-window/图7-optimized-800w.webp 800w, /images/the-work-strategy-of-couriers-tcp-window/图7-optimized.webp 847w" sizes="(max-width: 767px) 100vw, (max-width: 1199px) 700px, (max-width: 1599px) 800px, 900px"></p>
-<p><a href="/attachments/Wireshark网络分析就这么简单.pdf" target="_blank" rel="noopener noreferrer">Wireshark网络分析就这么简单</a></p>
+<p><a href="/attachments/Wireshark网络分析就这么简单.pdf" target="_blank" rel="noopener noreferrer">Wireshark网络分析就这么简单 <span class="attachment-size">(PDF · 30.1 MB)</span></a></p>
 
     </div>
 
@@ -565,7 +565,7 @@
     <span class="post-meta-item-icon">
       <i class="fa fa-chart-line"></i>
     </span>
-    <span title="站点总字数">954k</span>
+    <span title="站点总字数">963k</span>
   </span>
 </div>
 <div class="busuanzi-count">

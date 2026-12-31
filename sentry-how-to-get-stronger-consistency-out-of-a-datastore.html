@@ -18,7 +18,7 @@
 <link rel="stylesheet" href="/lib/@fortawesome/fontawesome-free/css/all.min.css">
   <link rel="stylesheet" href="/lib/@fancyapps/ui/dist/fancybox/fancybox.css">
 
-<script class="next-config" data-name="main" type="application/json">{"hostname":"jiankunking.com","root":"/","images":"/images","scheme":"Mist","darkmode":false,"version":"8.29.1","exturl":false,"sidebar":{"position":"left","width_expanded":320,"width_dual_column":240,"display":"hide","padding":18,"offset":12},"hljswrap":true,"codeblock":{"theme":{"light":"default","dark":"stackoverflow-dark"},"prism":{"light":"prism","dark":"prism-dark"},"copy_button":{"enable":true,"style":"mac","show_result":true},"fold":{"enable":false,"height":500},"language":false},"bookmark":{"enable":false,"color":"#222","save":"auto"},"mediumzoom":false,"lazyload":false,"pangu":false,"comments":{"style":"tabs","active":"giscus","storage":true,"lazyload":true,"nav":null,"activeClass":"giscus"},"stickytabs":false,"motion":{"enable":false,"async":false,"duration":200,"transition":{"menu_item":"fadeInDown","post_block":"fadeIn","post_header":"fadeInDown","post_body":"fadeInDown","coll_header":"fadeInLeft","sidebar":"fadeInUp"}},"i18n":{"placeholder":"搜索...","empty":"没有找到任何搜索结果：${query}","hits_time":"找到 ${hits} 个搜索结果（用时 ${time} 毫秒）","hits":"找到 ${hits} 个搜索结果"},"path":"/search.json","localsearch":{"enable":true,"top_n_per_article":1,"unescape":false,"preload":false}}</script><script src="/js/config.js" defer></script>
+<script class="next-config" data-name="main" type="application/json">{"hostname":"jiankunking.com","root":"/","images":"/images","scheme":"Mist","darkmode":false,"version":"8.29.1","exturl":false,"sidebar":{"position":"left","width_expanded":320,"width_dual_column":240,"display":"hide","padding":18,"offset":12},"hljswrap":true,"codeblock":{"theme":{"light":"default","dark":"stackoverflow-dark"},"prism":{"light":"prism","dark":"prism-dark"},"copy_button":{"enable":true,"style":"mac","show_result":true},"fold":{"enable":true,"height":500},"language":false},"bookmark":{"enable":false,"color":"#222","save":"auto"},"mediumzoom":false,"lazyload":false,"pangu":false,"comments":{"style":"tabs","active":"giscus","storage":true,"lazyload":true,"nav":null,"activeClass":"giscus"},"stickytabs":false,"motion":{"enable":false,"async":false,"duration":200,"transition":{"menu_item":"fadeInDown","post_block":"fadeIn","post_header":"fadeInDown","post_body":"fadeInDown","coll_header":"fadeInLeft","sidebar":"fadeInUp"}},"i18n":{"placeholder":"搜索...","empty":"没有找到任何搜索结果：${query}","hits_time":"找到 ${hits} 个搜索结果（用时 ${time} 毫秒）","hits":"找到 ${hits} 个搜索结果"},"path":"/search.json","localsearch":{"enable":true,"top_n_per_article":1,"unescape":false,"preload":false}}</script><script src="/js/config.js" defer></script>
 
     <meta name="description" content="翻译介绍Sentry如何协调ClickHouse写入、消费和副本读取，在分布式数据存储中获得更强的一致性，含写入触发后处理、同步消费者与副本复制确认等环节。">
 <meta property="og:type" content="article">
@@ -190,7 +190,7 @@
   <nav class="site-state">
       <div class="site-state-item site-state-posts">
         <a href="/archives/">
-          <span class="site-state-item-count">179</span>
+          <span class="site-state-item-count">180</span>
           <span class="site-state-item-name">日志</span>
         </a>
       </div>
@@ -331,7 +331,7 @@
         <i class="far fa-clock"></i>
       </span>
       <span class="post-meta-item-text">阅读时长 &asymp;</span>
-      <span>4 分钟</span>
+      <span>4 分钟（不含代码块）</span>
     </span>
 </div>
 
@@ -364,7 +364,7 @@
 <blockquote>
 <p>下文中的后处理指的都是post process</p>
 </blockquote>
-<p><img src="/images/how-to-get-stronger-consistency-out-of-a-datastore/post_process-optimized.webp" alt="post process" loading="eager" fetchpriority="high" decoding="async" width="1282" height="362" srcset="/images/how-to-get-stronger-consistency-out-of-a-datastore/post_process-optimized-480w.webp 480w, /images/how-to-get-stronger-consistency-out-of-a-datastore/post_process-optimized.webp 1282w" sizes="(max-width: 767px) 100vw, (max-width: 1199px) 700px, (max-width: 1599px) 800px, 900px"></p>
+<p><img src="/images/how-to-get-stronger-consistency-out-of-a-datastore/post_process-optimized.webp" alt="post process" loading="lazy" decoding="async" width="1282" height="362" srcset="/images/how-to-get-stronger-consistency-out-of-a-datastore/post_process-optimized-480w.webp 480w, /images/how-to-get-stronger-consistency-out-of-a-datastore/post_process-optimized.webp 1282w" sizes="(max-width: 767px) 100vw, (max-width: 1199px) 700px, (max-width: 1599px) 800px, 900px"></p>
 <p>为了将事件保存到 ClickHouse，我们先把事件插入 Kafka 主题中。一些消费者从该主题中读取并以批量插入的方式写入到ClickHouse中。</p>
 <p>在保存了事件之后，我们触发了上面讨论的后处理任务，它需要从ClickHouse读取最新的事件(比如历史数据和我们刚刚处理的事件)才能正常工作。</p>
 <p>且慢。“事件保存后？”。在尝试读取事件之前，我们如何确定该事件已被保存到ClickHouse中？好吧，我们不能完全确定。最后，事件摄入任务只是将事件保存到Kafka主题中。</p>
@@ -390,7 +390,7 @@
 <p>如上图所示，消费事件主题中的事件将触发后处理任务。我们希望只有当Snuba事件消费者将事件存储到ClickHouse时，后处理任务组件才能处理事件，以便后处理任务可以读取事件。</p>
 <p>为此，我们让Snuba在事件写入ClickHouse后发出通告（advertise）。通告通过另一个Kafka主题（commit log topic，提交日志主题）传递，Snuba事件消费者在提交偏移量后向该主题写入消息。</p>
 <p>以下代码段是有关提交日志主题的有效负载示例。消息的键通过提供主题，分区和组来标识事件主题。有效负载本身就是要提交的偏移量。</p>
-<figure class="highlight text"><div class="table-scroll" tabindex="0"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br></pre></td><td class="code"><pre><span class="line">key: events:0:snuba-consumers #topic:partition:group</span><br><span class="line">payload: 70</span><br></pre></td></tr></table></div></figure>
+<figure class="highlight text"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br></pre></td><td class="code"><pre><span class="line">key: events:0:snuba-consumers #topic:partition:group</span><br><span class="line">payload: 70</span><br></pre></td></tr></table></figure>
 <p>启动同步消费者时，需要从提交日志主题重新加载所有分区的状态（最后提交的偏移量）。为了使此过程快速进行，提交日志主题是一个日志压缩（compaction）主题，并且初始偏移量设置为最早的（最早的提交偏移量）。</p>
 <p>由于我们仅在Kafka消息存储在ClickHouse中时才提交它们，因此这是我们需要的解决方案；它是由我们的<a target="_blank" rel="noopener" href="https://github.com/getsentry/batching-kafka-consumer">批处理Kafka消费者</a>执行的。</p>
 <p>现在，我们在Kafka中有一个主题，它告诉我们通过Snuba Consumer从每个分区消费的偏移量是多少。因此，只有在消费者处理了偏移量后，我们才需要对事件进行后处理。</p>
@@ -589,7 +589,7 @@
     <span class="post-meta-item-icon">
       <i class="fa fa-chart-line"></i>
     </span>
-    <span title="站点总字数">954k</span>
+    <span title="站点总字数">963k</span>
   </span>
 </div>
 <div class="busuanzi-count">

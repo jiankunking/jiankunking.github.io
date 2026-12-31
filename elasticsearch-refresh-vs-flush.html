@@ -18,7 +18,7 @@
 <link rel="stylesheet" href="/lib/@fortawesome/fontawesome-free/css/all.min.css">
   <link rel="stylesheet" href="/lib/@fancyapps/ui/dist/fancybox/fancybox.css">
 
-<script class="next-config" data-name="main" type="application/json">{"hostname":"jiankunking.com","root":"/","images":"/images","scheme":"Mist","darkmode":false,"version":"8.29.1","exturl":false,"sidebar":{"position":"left","width_expanded":320,"width_dual_column":240,"display":"hide","padding":18,"offset":12},"hljswrap":true,"codeblock":{"theme":{"light":"default","dark":"stackoverflow-dark"},"prism":{"light":"prism","dark":"prism-dark"},"copy_button":{"enable":true,"style":"mac","show_result":true},"fold":{"enable":false,"height":500},"language":false},"bookmark":{"enable":false,"color":"#222","save":"auto"},"mediumzoom":false,"lazyload":false,"pangu":false,"comments":{"style":"tabs","active":"giscus","storage":true,"lazyload":true,"nav":null,"activeClass":"giscus"},"stickytabs":false,"motion":{"enable":false,"async":false,"duration":200,"transition":{"menu_item":"fadeInDown","post_block":"fadeIn","post_header":"fadeInDown","post_body":"fadeInDown","coll_header":"fadeInLeft","sidebar":"fadeInUp"}},"i18n":{"placeholder":"搜索...","empty":"没有找到任何搜索结果：${query}","hits_time":"找到 ${hits} 个搜索结果（用时 ${time} 毫秒）","hits":"找到 ${hits} 个搜索结果"},"path":"/search.json","localsearch":{"enable":true,"top_n_per_article":1,"unescape":false,"preload":false}}</script><script src="/js/config.js" defer></script>
+<script class="next-config" data-name="main" type="application/json">{"hostname":"jiankunking.com","root":"/","images":"/images","scheme":"Mist","darkmode":false,"version":"8.29.1","exturl":false,"sidebar":{"position":"left","width_expanded":320,"width_dual_column":240,"display":"hide","padding":18,"offset":12},"hljswrap":true,"codeblock":{"theme":{"light":"default","dark":"stackoverflow-dark"},"prism":{"light":"prism","dark":"prism-dark"},"copy_button":{"enable":true,"style":"mac","show_result":true},"fold":{"enable":true,"height":500},"language":false},"bookmark":{"enable":false,"color":"#222","save":"auto"},"mediumzoom":false,"lazyload":false,"pangu":false,"comments":{"style":"tabs","active":"giscus","storage":true,"lazyload":true,"nav":null,"activeClass":"giscus"},"stickytabs":false,"motion":{"enable":false,"async":false,"duration":200,"transition":{"menu_item":"fadeInDown","post_block":"fadeIn","post_header":"fadeInDown","post_body":"fadeInDown","coll_header":"fadeInLeft","sidebar":"fadeInUp"}},"i18n":{"placeholder":"搜索...","empty":"没有找到任何搜索结果：${query}","hits_time":"找到 ${hits} 个搜索结果（用时 ${time} 毫秒）","hits":"找到 ${hits} 个搜索结果"},"path":"/search.json","localsearch":{"enable":true,"top_n_per_article":1,"unescape":false,"preload":false}}</script><script src="/js/config.js" defer></script>
 
     <meta name="description" content="详解Elasticsearch中Refresh和Flush两个操作的区别，包括触发时机、作用范围和对搜索可见性的影响，并给出两者的小结对比。">
 <meta property="og:type" content="article">
@@ -191,7 +191,7 @@
   <nav class="site-state">
       <div class="site-state-item site-state-posts">
         <a href="/archives/">
-          <span class="site-state-item-count">179</span>
+          <span class="site-state-item-count">180</span>
           <span class="site-state-item-name">日志</span>
         </a>
       </div>
@@ -337,7 +337,7 @@
         <i class="far fa-clock"></i>
       </span>
       <span class="post-meta-item-text">阅读时长 &asymp;</span>
-      <span>1 分钟</span>
+      <span>1 分钟（不含代码块）</span>
     </span>
 </div>
 
@@ -372,7 +372,7 @@ Elasticsearch automatically triggers flushes as needed, using heuristics that tr
 <p>使用flush API也可以在一个或多个索引上触发刷新，尽管用户很少需要直接调用这个API。如果在对一些文档建立索引之后调用flush API，那么成功的响应表明Elasticsearch已经flush了所有在调用flush API之前建立索引的文档。</p>
 <p>translog的<a target="_blank" rel="noopener" href="https://www.elastic.co/guide/en/Elasticsearch/reference/current/indices-flush.html">Flush</a>是Elasticsearch在后台自动运行的。默认情况下Elasticsearch每隔5s会去检测要不要<a target="_blank" rel="noopener" href="https://www.elastic.co/guide/en/Elasticsearch/reference/current/indices-flush.html">Flush</a> translog，默认条件是:每30分钟主动进行一次<a target="_blank" rel="noopener" href="https://www.elastic.co/guide/en/Elasticsearch/reference/current/indices-flush.html#flush-api-desc">Flush</a>或者当translog文件大小大于512MB主动进行一次<a target="_blank" rel="noopener" href="https://www.elastic.co/guide/en/Elasticsearch/reference/current/indices-flush.html">Flush</a>。<font color=DeepPink><strong>默认配置下，每次index、bulk、delete、update完成的时候，会触发Flush translog到磁盘上,然后才返回200 OK。</strong></font>这个提高了数据安全性，但是会对写入的性能造成不小的影响。</p>
 <p>在写入效率优先的情况下，可以在index template里设置如下参数：</p>
-<figure class="highlight text"><div class="table-scroll" tabindex="0"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br></pre></td><td class="code"><pre><span class="line">&quot;index.translog.durability&quot;:&quot;async&quot;(默认是request) </span><br><span class="line">&quot;index.translog.sync_interval&quot;:30s (默认是5s)</span><br></pre></td></tr></table></div></figure>
+<figure class="highlight text"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br></pre></td><td class="code"><pre><span class="line">&quot;index.translog.durability&quot;:&quot;async&quot;(默认是request) </span><br><span class="line">&quot;index.translog.sync_interval&quot;:30s (默认是5s)</span><br></pre></td></tr></table></figure>
 <h2 id="小结">小结</h2>
 <p>简而言之，_refresh用于使新文档在搜索时可见。<br>
 反过来，_flush用于在硬盘上持久化内存段。<br>
@@ -541,7 +541,7 @@ _flush不会影响Elasticsearch中文档的可见性，因为搜索是在内存�
     <span class="post-meta-item-icon">
       <i class="fa fa-chart-line"></i>
     </span>
-    <span title="站点总字数">954k</span>
+    <span title="站点总字数">963k</span>
   </span>
 </div>
 <div class="busuanzi-count">

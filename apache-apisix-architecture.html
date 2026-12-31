@@ -18,7 +18,7 @@
 <link rel="stylesheet" href="/lib/@fortawesome/fontawesome-free/css/all.min.css">
   <link rel="stylesheet" href="/lib/@fancyapps/ui/dist/fancybox/fancybox.css">
 
-<script class="next-config" data-name="main" type="application/json">{"hostname":"jiankunking.com","root":"/","images":"/images","scheme":"Mist","darkmode":false,"version":"8.29.1","exturl":false,"sidebar":{"position":"left","width_expanded":320,"width_dual_column":240,"display":"hide","padding":18,"offset":12},"hljswrap":true,"codeblock":{"theme":{"light":"default","dark":"stackoverflow-dark"},"prism":{"light":"prism","dark":"prism-dark"},"copy_button":{"enable":true,"style":"mac","show_result":true},"fold":{"enable":false,"height":500},"language":false},"bookmark":{"enable":false,"color":"#222","save":"auto"},"mediumzoom":false,"lazyload":false,"pangu":false,"comments":{"style":"tabs","active":"giscus","storage":true,"lazyload":true,"nav":null,"activeClass":"giscus"},"stickytabs":false,"motion":{"enable":false,"async":false,"duration":200,"transition":{"menu_item":"fadeInDown","post_block":"fadeIn","post_header":"fadeInDown","post_body":"fadeInDown","coll_header":"fadeInLeft","sidebar":"fadeInUp"}},"i18n":{"placeholder":"搜索...","empty":"没有找到任何搜索结果：${query}","hits_time":"找到 ${hits} 个搜索结果（用时 ${time} 毫秒）","hits":"找到 ${hits} 个搜索结果"},"path":"/search.json","localsearch":{"enable":true,"top_n_per_article":1,"unescape":false,"preload":false}}</script><script src="/js/config.js" defer></script>
+<script class="next-config" data-name="main" type="application/json">{"hostname":"jiankunking.com","root":"/","images":"/images","scheme":"Mist","darkmode":false,"version":"8.29.1","exturl":false,"sidebar":{"position":"left","width_expanded":320,"width_dual_column":240,"display":"hide","padding":18,"offset":12},"hljswrap":true,"codeblock":{"theme":{"light":"default","dark":"stackoverflow-dark"},"prism":{"light":"prism","dark":"prism-dark"},"copy_button":{"enable":true,"style":"mac","show_result":true},"fold":{"enable":true,"height":500},"language":false},"bookmark":{"enable":false,"color":"#222","save":"auto"},"mediumzoom":false,"lazyload":false,"pangu":false,"comments":{"style":"tabs","active":"giscus","storage":true,"lazyload":true,"nav":null,"activeClass":"giscus"},"stickytabs":false,"motion":{"enable":false,"async":false,"duration":200,"transition":{"menu_item":"fadeInDown","post_block":"fadeIn","post_header":"fadeInDown","post_body":"fadeInDown","coll_header":"fadeInLeft","sidebar":"fadeInUp"}},"i18n":{"placeholder":"搜索...","empty":"没有找到任何搜索结果：${query}","hits_time":"找到 ${hits} 个搜索结果（用时 ${time} 毫秒）","hits":"找到 ${hits} 个搜索结果"},"path":"/search.json","localsearch":{"enable":true,"top_n_per_article":1,"unescape":false,"preload":false}}</script><script src="/js/config.js" defer></script>
 
     <meta name="description" content="分析 Apache APISIX 的高性能架构，重点介绍事件驱动、协程、LuaJIT、OpenResty 等核心设计及其与 Envoy 的差异。">
 <meta property="og:type" content="article">
@@ -195,7 +195,7 @@
   <nav class="site-state">
       <div class="site-state-item site-state-posts">
         <a href="/archives/">
-          <span class="site-state-item-count">179</span>
+          <span class="site-state-item-count">180</span>
           <span class="site-state-item-name">日志</span>
         </a>
       </div>
@@ -341,7 +341,7 @@
         <i class="far fa-clock"></i>
       </span>
       <span class="post-meta-item-text">阅读时长 &asymp;</span>
-      <span>2 分钟</span>
+      <span>2 分钟（不含代码块）</span>
     </span>
 </div>
 
@@ -361,7 +361,7 @@
 <span id="more"></span>
 <h2 id="简单分析">简单分析</h2>
 <p>先看一下官网的架构图<br>
-<img src="/images/apache-apisix-architecture/flow-software-architecture-optimized.webp" alt="flow software architecture" loading="eager" fetchpriority="high" decoding="async" width="2328" height="996" srcset="/images/apache-apisix-architecture/flow-software-architecture-optimized-480w.webp 480w, /images/apache-apisix-architecture/flow-software-architecture-optimized-800w.webp 800w, /images/apache-apisix-architecture/flow-software-architecture-optimized-1200w.webp 1200w, /images/apache-apisix-architecture/flow-software-architecture-optimized.webp 1920w" sizes="(max-width: 767px) 100vw, (max-width: 1199px) 700px, (max-width: 1599px) 800px, 900px"></p>
+<img src="/images/apache-apisix-architecture/flow-software-architecture-optimized.webp" alt="flow software architecture" loading="lazy" decoding="async" width="2328" height="996" srcset="/images/apache-apisix-architecture/flow-software-architecture-optimized-480w.webp 480w, /images/apache-apisix-architecture/flow-software-architecture-optimized-800w.webp 800w, /images/apache-apisix-architecture/flow-software-architecture-optimized-1200w.webp 1200w, /images/apache-apisix-architecture/flow-software-architecture-optimized.webp 1920w" sizes="(max-width: 767px) 100vw, (max-width: 1199px) 700px, (max-width: 1599px) 800px, 900px"></p>
 <p>从图中可以看到APISIX是基于OpenResty与Nginx实现的。</p>
 <p>这里需要注意<font color=DeepPink><strong>OpenResty并不是Nginx的fork，也不是在Nginx的基础上加了一些常用库重新打包，而只是把Nginx当作底层的网络库来使用。</strong></font></p>
 <p>那具体是如何使用Nginx来作为网络库的呢？</p>
@@ -369,9 +369,9 @@
 <blockquote>
 <p>注：Nginx默认不支持Lua的，这部分是OpenResty的能力</p>
 </blockquote>
-<figure class="highlight nginx"><div class="table-scroll" tabindex="0"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br><span class="line">8</span><br><span class="line">9</span><br><span class="line">10</span><br><span class="line">11</span><br><span class="line">12</span><br><span class="line">13</span><br><span class="line">14</span><br><span class="line">15</span><br><span class="line">16</span><br><span class="line">17</span><br><span class="line">18</span><br><span class="line">19</span><br><span class="line">20</span><br><span class="line">21</span><br><span class="line">22</span><br><span class="line">23</span><br></pre></td><td class="code"><pre><span class="line"><span class="section">server</span> &#123;</span><br><span class="line">    <span class="attribute">listen</span> <span class="number">9080</span>;</span><br><span class="line"></span><br><span class="line">    <span class="section">init_worker_by_lua_block</span> &#123;</span><br><span class="line">        apisix.http_init_worker()</span><br><span class="line">    &#125;</span><br><span class="line"></span><br><span class="line">    <span class="section">location</span> / &#123;</span><br><span class="line">        <span class="section">access_by_lua_block</span> &#123;</span><br><span class="line">            apisix.http_access_phase()</span><br><span class="line">        &#125;</span><br><span class="line">        <span class="section">header_filter_by_lua_block</span> &#123;</span><br><span class="line">            apisix.http_header_filter_phase()</span><br><span class="line">        &#125;</span><br><span class="line">        <span class="section">body_filter_by_lua_block</span> &#123;</span><br><span class="line">            apisix.http_body_filter_phase()</span><br><span class="line">        &#125;</span><br><span class="line">        <span class="section">log_by_lua_block</span> &#123;</span><br><span class="line">            apisix.http_log_phase()</span><br><span class="line">        &#125;</span><br><span class="line">    &#125;</span><br><span class="line">&#125;</span><br><span class="line"><span class="comment"># 这里只是一个简单的示意，完整的配置可以看到文末的nginx.conf文件</span></span><br></pre></td></tr></table></div></figure>
+<figure class="highlight nginx"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br><span class="line">8</span><br><span class="line">9</span><br><span class="line">10</span><br><span class="line">11</span><br><span class="line">12</span><br><span class="line">13</span><br><span class="line">14</span><br><span class="line">15</span><br><span class="line">16</span><br><span class="line">17</span><br><span class="line">18</span><br><span class="line">19</span><br><span class="line">20</span><br><span class="line">21</span><br><span class="line">22</span><br><span class="line">23</span><br></pre></td><td class="code"><pre><span class="line"><span class="section">server</span> &#123;</span><br><span class="line">    <span class="attribute">listen</span> <span class="number">9080</span>;</span><br><span class="line"></span><br><span class="line">    <span class="section">init_worker_by_lua_block</span> &#123;</span><br><span class="line">        apisix.http_init_worker()</span><br><span class="line">    &#125;</span><br><span class="line"></span><br><span class="line">    <span class="section">location</span> / &#123;</span><br><span class="line">        <span class="section">access_by_lua_block</span> &#123;</span><br><span class="line">            apisix.http_access_phase()</span><br><span class="line">        &#125;</span><br><span class="line">        <span class="section">header_filter_by_lua_block</span> &#123;</span><br><span class="line">            apisix.http_header_filter_phase()</span><br><span class="line">        &#125;</span><br><span class="line">        <span class="section">body_filter_by_lua_block</span> &#123;</span><br><span class="line">            apisix.http_body_filter_phase()</span><br><span class="line">        &#125;</span><br><span class="line">        <span class="section">log_by_lua_block</span> &#123;</span><br><span class="line">            apisix.http_log_phase()</span><br><span class="line">        &#125;</span><br><span class="line">    &#125;</span><br><span class="line">&#125;</span><br><span class="line"><span class="comment"># 这里只是一个简单的示意，完整的配置可以看到文末的nginx.conf文件</span></span><br></pre></td></tr></table></figure>
 <p>在这个示例中，监听了 9080 端口，并通过<code>location /</code>的方式，把这个端口的所有请求都拦截下来，并依次通过<code>access</code>、<code>rewrite</code>、<code>header filter</code>、<code>body filter</code>和<code>log</code>这几个阶段进行处理，在每个阶段中都会去调用对应的插件函数。其中，<code>rewrite</code>阶段便是在<code>apisix.http_access_phase</code>函数中合并处理的。</p>
-<p>这里是一份完整的Nginx的配置文件:<a href="/attachments/APISIX/apisix_nginx.conf" target="_blank" rel="noopener noreferrer">APISIX Nginx.conf</a></p>
+<p>这里是一份完整的Nginx的配置文件:<a href="/attachments/APISIX/apisix_nginx.conf" target="_blank" rel="noopener noreferrer">APISIX Nginx.conf <span class="attachment-size">(CONF · 19 KB)</span></a></p>
 <p>这里补充下OpenResty Phases<br>
 <img src="/images/apache-apisix-architecture/openresty_phases.png" alt="openresty phases" loading="lazy" decoding="async" width="1005" height="910"></p>
 <blockquote>
@@ -611,7 +611,7 @@
     <span class="post-meta-item-icon">
       <i class="fa fa-chart-line"></i>
     </span>
-    <span title="站点总字数">954k</span>
+    <span title="站点总字数">963k</span>
   </span>
 </div>
 <div class="busuanzi-count">

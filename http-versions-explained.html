@@ -18,7 +18,7 @@
 <link rel="stylesheet" href="/lib/@fortawesome/fontawesome-free/css/all.min.css">
   <link rel="stylesheet" href="/lib/@fancyapps/ui/dist/fancybox/fancybox.css">
 
-<script class="next-config" data-name="main" type="application/json">{"hostname":"jiankunking.com","root":"/","images":"/images","scheme":"Mist","darkmode":false,"version":"8.29.1","exturl":false,"sidebar":{"position":"left","width_expanded":320,"width_dual_column":240,"display":"hide","padding":18,"offset":12},"hljswrap":true,"codeblock":{"theme":{"light":"default","dark":"stackoverflow-dark"},"prism":{"light":"prism","dark":"prism-dark"},"copy_button":{"enable":true,"style":"mac","show_result":true},"fold":{"enable":false,"height":500},"language":false},"bookmark":{"enable":false,"color":"#222","save":"auto"},"mediumzoom":false,"lazyload":false,"pangu":false,"comments":{"style":"tabs","active":"giscus","storage":true,"lazyload":true,"nav":null,"activeClass":"giscus"},"stickytabs":false,"motion":{"enable":false,"async":false,"duration":200,"transition":{"menu_item":"fadeInDown","post_block":"fadeIn","post_header":"fadeInDown","post_body":"fadeInDown","coll_header":"fadeInLeft","sidebar":"fadeInUp"}},"i18n":{"placeholder":"搜索...","empty":"没有找到任何搜索结果：${query}","hits_time":"找到 ${hits} 个搜索结果（用时 ${time} 毫秒）","hits":"找到 ${hits} 个搜索结果"},"path":"/search.json","localsearch":{"enable":true,"top_n_per_article":1,"unescape":false,"preload":false}}</script><script src="/js/config.js" defer></script>
+<script class="next-config" data-name="main" type="application/json">{"hostname":"jiankunking.com","root":"/","images":"/images","scheme":"Mist","darkmode":false,"version":"8.29.1","exturl":false,"sidebar":{"position":"left","width_expanded":320,"width_dual_column":240,"display":"hide","padding":18,"offset":12},"hljswrap":true,"codeblock":{"theme":{"light":"default","dark":"stackoverflow-dark"},"prism":{"light":"prism","dark":"prism-dark"},"copy_button":{"enable":true,"style":"mac","show_result":true},"fold":{"enable":true,"height":500},"language":false},"bookmark":{"enable":false,"color":"#222","save":"auto"},"mediumzoom":false,"lazyload":false,"pangu":false,"comments":{"style":"tabs","active":"giscus","storage":true,"lazyload":true,"nav":null,"activeClass":"giscus"},"stickytabs":false,"motion":{"enable":false,"async":false,"duration":200,"transition":{"menu_item":"fadeInDown","post_block":"fadeIn","post_header":"fadeInDown","post_body":"fadeInDown","coll_header":"fadeInLeft","sidebar":"fadeInUp"}},"i18n":{"placeholder":"搜索...","empty":"没有找到任何搜索结果：${query}","hits_time":"找到 ${hits} 个搜索结果（用时 ${time} 毫秒）","hits":"找到 ${hits} 个搜索结果"},"path":"/search.json","localsearch":{"enable":true,"top_n_per_article":1,"unescape":false,"preload":false}}</script><script src="/js/config.js" defer></script>
 
     <meta name="description" content="HTTP 语义近三十年未变，变的全是底层传输。本文以队头阻塞为主线，讲清 HTTP&#x2F;1.1 长连接与排队、HTTP&#x2F;2 二进制分帧与多路复用、HTTP&#x2F;3 基于 QUIC 的独立流三次手术的原理与代价，整理超时链、GOAWAY、CPU 与 UDP 封禁等生产坑，并给出选型与观测指标。">
 <meta property="og:type" content="article">
@@ -195,7 +195,7 @@
   <nav class="site-state">
       <div class="site-state-item site-state-posts">
         <a href="/archives/">
-          <span class="site-state-item-count">179</span>
+          <span class="site-state-item-count">180</span>
           <span class="site-state-item-name">日志</span>
         </a>
       </div>
@@ -345,7 +345,7 @@
         <i class="far fa-clock"></i>
       </span>
       <span class="post-meta-item-text">阅读时长 &asymp;</span>
-      <span>14 分钟</span>
+      <span>14 分钟（不含代码块）</span>
     </span>
 </div>
 
@@ -364,14 +364,14 @@
 <p>版本和 RFC 编号统一放文末参考资料。别把这三个版本当三个协议看，每次升级都在治上一版的病，也都要付新的代价。（传输层的账本怎么工作，见姊妹篇<a href="/tcp-and-udp-explained.html">讲明白 TCP 和 UDP</a>。）</p>
 <h2 id="〇、先花两分钟看清-HTTP-本身">〇、先花两分钟看清 HTTP 本身</h2>
 <p>一个 HTTP 请求就是四段东西，纯文本：</p>
-<figure class="highlight text"><div class="table-scroll" tabindex="0"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br></pre></td><td class="code"><pre><span class="line">GET /index.html HTTP/1.1          ← 请求行：方法 + 路径 + 版本</span><br><span class="line">Host: www.example.com             ← 头（1.1 里唯一必须的头）</span><br><span class="line">Accept: text/html</span><br><span class="line">                                   ← 空行，头到此为止</span><br><span class="line">（可选的 body，GET 一般没有）</span><br></pre></td></tr></table></div></figure>
+<figure class="highlight text"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br></pre></td><td class="code"><pre><span class="line">GET /index.html HTTP/1.1          ← 请求行：方法 + 路径 + 版本</span><br><span class="line">Host: www.example.com             ← 头（1.1 里唯一必须的头）</span><br><span class="line">Accept: text/html</span><br><span class="line">                                   ← 空行，头到此为止</span><br><span class="line">（可选的 body，GET 一般没有）</span><br></pre></td></tr></table></figure>
 <p>响应同构：状态行（<code>HTTP/1.1 200 OK</code>）+ 头 + 空行 + 可选 body。头是元数据，body 是业务数据，状态码是控制面，这个三分法是 HTTP 工程文明的起点：状态码让客户端、代理、监控对&quot;发生了什么&quot;有统一语言。反面是国内不少公司的&quot;永远返回 200&quot;：无论对错一律 <code>200 OK</code>，错误塞进 body——<code>{&quot;code&quot;: 50001, &quot;msg&quot;: &quot;服务器内部错误&quot;}</code>。这等于把控制面自废：网关的自动重试只认 502/503/504，200 一路放行到用户手里；监控的 5xx 报警和归因失效，只能翻 body 日志人肉排障；CDN 缓存、限流熔断把错误当健康流量。状态码一废，链路上每个中间件都得重新发明判断逻辑。</p>
 <p>body 怎么知道到头了？两条路：<code>Content-Length: 59</code>（读满 59 字节就停）或 <code>Transfer-Encoding: chunked</code>（每块自带长度，<code>0\r\n\r\n</code> 收尾，长度未知时边生成边发）。两者互斥，这也是 1.1 流式响应和代理转发的基础设施。另外 HEAD、204、304 这类响应本来就没有 body，空行即结束；更早还有靠连接关闭定界的写法，长连接时代基本退役。</p>
 <p>HTTP/1.1 客户端想继续复用连接，就得读完当前响应体。常见连接池会等这一步完成再把连接交给下一个请求。业务代码提前 close 时，客户端库是否会代为排空剩余数据，取决于具体实现。若还有未消费的数据，就不能直接把它当作下一个响应来读。</p>
 <h2 id="一、HTTP-1-1：解了握手的毒，留下排队的瘾">一、HTTP/1.1：解了握手的毒，留下排队的瘾</h2>
 <h3 id="解掉的毒：每请求一连接">解掉的毒：每请求一连接</h3>
 <p>按 HTTP/1.0 的默认行为，每个请求都要新建 TCP 连接，一次三路握手加慢启动，每个资源都交一遍税，网络再快页面也慢。1.1 的核心解药是持久连接（Keep-Alive，默认开启），一条连接跑多个请求：HTTP 层面是若干次独立的请求/响应，底下始终是同一条 TCP 连接。</p>
-<figure class="highlight text"><div class="table-scroll" tabindex="0"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br></pre></td><td class="code"><pre><span class="line">1.0：握手 → GET /index.html → 响应 → 关闭</span><br><span class="line">     握手 → GET /a.png → 响应 → 关闭</span><br><span class="line">1.1：握手 → GET /index.html → 响应 → GET /a.png → 响应 → ...</span><br></pre></td></tr></table></div></figure>
+<figure class="highlight text"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br></pre></td><td class="code"><pre><span class="line">1.0：握手 → GET /index.html → 响应 → 关闭</span><br><span class="line">     握手 → GET /a.png → 响应 → 关闭</span><br><span class="line">1.1：握手 → GET /index.html → 响应 → GET /a.png → 响应 → ...</span><br></pre></td></tr></table></figure>
 <p>同样是两个资源，1.0 交两遍握手税，1.1 只交一遍：连接建好后不关，上一个响应收完立刻在同一条连接上发下一个请求，握手加慢启动的成本摊到几十个资源上。</p>
 <p>围绕它 1.1 还定下几件沿用至今的事：</p>
 <ul>
@@ -392,9 +392,9 @@
 <li><strong>客户端对池连接自动重连 + 幂等重试</strong>：把&quot;池里的连接随时可能已死&quot;当常态。</li>
 <li><strong>Keep-Alive 头只是提示不是合同</strong>：<code>Keep-Alive: timeout=5, max=100</code> 是服务端&quot;预告&quot;，它可以提前关，不能拿它推算淘汰时机。</li>
 </ul>
-<p><img src="/images/http-versions-explained/f01-timeout-chain.svg" alt="图 1 连接空闲清理的经验顺序，以及 keepalive 被重传压住的深坑" loading="eager" fetchpriority="high" decoding="async" width="720" height="330"></p>
+<p><img src="/images/http-versions-explained/f01-timeout-chain.svg" alt="图 1 连接空闲清理的经验顺序，以及 keepalive 被重传压住的深坑" loading="lazy" decoding="async" width="720" height="330"></p>
 <p>图里最后那个坑单独说透。它和上面的空闲超时是<strong>两种故障模式</strong>，内核按&quot;发送缓冲区里有没有未确认数据&quot;分流，两者的探测机制、时长、事故形态全不一样：</p>
-<div class="table-scroll" tabindex="0"><table>
+<table>
 <thead>
 <tr>
 <th></th>
@@ -419,7 +419,7 @@
 <td>请求发出后对端<strong>静默拔线</strong>（不回 RST），read/write 挂死、同步 RPC 线程整批冻住</td>
 </tr>
 </tbody>
-</table></div>
+</table>
 <p>两个时长都别当精确值：7200s 是 keepalive 的默认参数，真实现网几乎一定要显式调小；924.6s（图里的数）只是重传退避累加的理想化下界，内核文档给的区间是十几到三十分钟。注意右列（卡在半路）里 keepalive 全程不上场，怎么调都不顶用——这就是&quot;keepalive 被重传压住&quot;。解法两条，缺一不可：</p>
 <ul>
 <li><strong>按故障发现目标调低 <code>tcp_retries2</code></strong>：代理、接入层常调到 3~5，用一点极端弱网的容忍换秒级故障发现。</li>
@@ -447,7 +447,7 @@
 <li><strong>两级流控</strong>：连接级 + 流级窗口，WINDOW_UPDATE 推进，防快发送端灌爆慢消费端。</li>
 </ul>
 <p>构造一个最小帧头看一眼（示意用例，非抓包），9 字节就这几段：</p>
-<figure class="highlight text"><div class="table-scroll" tabindex="0"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br></pre></td><td class="code"><pre><span class="line">00 00 01    ← 长度（3B）：负载 1 字节</span><br><span class="line">01          ← 类型（1B）：0x01，HEADERS</span><br><span class="line">05          ← 标志（1B）：END_STREAM | END_HEADERS</span><br><span class="line">00 00 00 01 ← 流 ID（4B）：1</span><br><span class="line">88          ← 负载：HPACK 索引 8，:status: 200</span><br></pre></td></tr></table></div></figure>
+<figure class="highlight text"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br></pre></td><td class="code"><pre><span class="line">00 00 01    ← 长度（3B）：负载 1 字节</span><br><span class="line">01          ← 类型（1B）：0x01，HEADERS</span><br><span class="line">05          ← 标志（1B）：END_STREAM | END_HEADERS</span><br><span class="line">00 00 00 01 ← 流 ID（4B）：1</span><br><span class="line">88          ← 负载：HPACK 索引 8，:status: 200</span><br></pre></td></tr></table></figure>
 <p>对着 1.1 记两个锚点：<code>END_HEADERS</code>（头字段到此为止）就是文本协议里头后的那个&quot;空行&quot;，<code>END_STREAM</code>（这条流没有 body，到此为止）就是&quot;body 到头了&quot;——分隔符和定界符从字符换成了位。</p>
 <p>HPACK 的动态表还有两笔不写在纸面上的账。一是生效前提：<strong>同一连接上重复传完全相同的头部才赚</strong>——值每次都变，动态表顶多帮字段名记个索引，值照传，Huffman 只再挤几个百分点。二是内存账：动态表不是随连接无限生长的字典，它由 <code>SETTINGS_HEADER_TABLE_SIZE</code> 限定容量（初值 4096 字节），塞满就淘汰最旧的条目；服务端限制单连接请求数（Nginx 现行是 <code>keepalive_requests</code>，旧的 <code>http2_max_requests</code> 自 1.19.7 起废弃），攒满主动关连接，回收的是每连接的解码状态和缓冲内存。所以 HTTP/2 连接被周期性回收，不全是出了错，也是常规的内存管理。</p>
 <p>到这里很美。然后想起一件事：TCP 不知道你的流是什么。</p>
@@ -457,7 +457,7 @@
 <h3 id="全文最核心的一段：队伍只是挪了个地方">全文最核心的一段：队伍只是挪了个地方</h3>
 <p><img src="/images/http-versions-explained/01-hol-three-versions.svg" alt="动图 1 队头阻塞三版本对比：1.1 排队、2 丢包堵住缺口后所有流、3 谁丢谁等" loading="lazy" decoding="async" width="720" height="540"></p>
 <p>TCP 只认一条字节流，规矩是按序交付。一条连接上跑着 100 条流，42 号包丢了：</p>
-<figure class="highlight text"><div class="table-scroll" tabindex="0"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br><span class="line">8</span><br></pre></td><td class="code"><pre><span class="line">TCP 连接上的包序：</span><br><span class="line">   [P41]   [P42]   [P43]   [P44]   ...</span><br><span class="line">     |       X       |       |</span><br><span class="line">P41（缺口之前）：早已交付给应用，不受影响</span><br><span class="line">P43、P44（缺口之后）：其实已经到了，躺在内核接收缓冲区里，</span><br><span class="line">但 TCP 不许交给应用——必须等 P42 重传回来</span><br><span class="line">             ↓</span><br><span class="line">             缺口之后的字节交付不出去——多路复用下缺口往往波及多条流</span><br></pre></td></tr></table></div></figure>
+<figure class="highlight text"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br><span class="line">8</span><br></pre></td><td class="code"><pre><span class="line">TCP 连接上的包序：</span><br><span class="line">   [P41]   [P42]   [P43]   [P44]   ...</span><br><span class="line">     |       X       |       |</span><br><span class="line">P41（缺口之前）：早已交付给应用，不受影响</span><br><span class="line">P43、P44（缺口之后）：其实已经到了，躺在内核接收缓冲区里，</span><br><span class="line">但 TCP 不许交给应用——必须等 P42 重传回来</span><br><span class="line">             ↓</span><br><span class="line">             缺口之后的字节交付不出去——多路复用下缺口往往波及多条流</span><br></pre></td></tr></table></figure>
 <p>这就是队头阻塞的第二层。完整的图景是两种独立的阻塞：HTTP 层（1.1 的应用内排队，2 治好了）和传输层（TCP 按序交付，1.1 就有、被 6 条连接摊薄；2 让所有流共用一条字节流，放大了它，只有 3 治）。有人把 TLS 也算一层——记录要凑齐才能解密——但那些字节本来就是被 TCP 卡在缺口上的，TLS 只是同一缺口的放大镜，不是第三种病。HTTP/2 治好了第一层，却让所有流在 TCP 层重新排成了一队——不是它发明了这层阻塞，TCP 的按序交付 1.1 就有，2 只是把六条连接摊薄的风险压进了一根管子。</p>
 <p><img src="/images/http-versions-explained/f02-hol-three-layers.svg" alt="图 2 两层队头阻塞 + TLS 放大镜：每一代治哪一层，一图看全" loading="lazy" decoding="async" width="720" height="360"></p>
 <p>后果是可测量的：干净低损的机房网络里感觉不到（没包丢就没人排队）；高丢包的移动网络里，HTTP/2 的单连接共享缺口可能让页面慢于 1.1 的六连接分摊（1.1 坏一条只堵一条），这是随丢包位置变化的倾向，不是定律。这也解释了为什么&quot;弱网优化&quot;的正解是升 HTTP/3 而不是降回 1.1（当然 CDN 两条路都得留）。</p>
@@ -474,10 +474,10 @@
 <h3 id="把-5Mbps-那道算术题掰开">把 5Mbps 那道算术题掰开</h3>
 <p><strong>额度是什么。</strong> HTTP/2 的流控是信用制：窗口这个数字是接收方对发送方的实时报数——&quot;我缓冲区还装得下这么多，你最多再发这么多。&quot; 发送方每发一个 DATA 帧，就从双方账上各扣掉相应字节数（含 padding）。扣到 0 的意思是&quot;我这里已经满了，一个字节都别再塞&quot;：再发就会溢出接收方的缓冲区，数据只能丢弃、白白重传，所以 RFC 9113 §6.9.1 把它定成死规矩——额度不足还发就是 <code>FLOW_CONTROL_ERROR</code>，直接连接级错误。而额度只有接收方能加，方式是腾出空间后回一个 <code>WINDOW_UPDATE</code> 帧。所以发送方能不能发、发多快，全看接收方手里那个数字。</p>
 <p><strong>为什么会停。</strong> 把因果链摆直了就是：<strong>缓冲区满 → 报数归零 → 协议禁止再发 → 只能等对方腾地方、等回执走到 → 额度恢复</strong>。一个完整的循环长这样：</p>
-<figure class="highlight text"><div class="table-scroll" tabindex="0"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br></pre></td><td class="code"><pre><span class="line">时刻 0ms     手里有 64KB 额度 → 开始发</span><br><span class="line">时刻 ~100ms  64KB 全发完，额度=0，被禁止发送（停）</span><br><span class="line">             对方消费数据后回一个 WINDOW_UPDATE 补额度，这个包要走一个来回 = 100ms</span><br><span class="line">时刻 ~200ms  额度恢复 → 又开始发，又发完，又停……</span><br></pre></td></tr></table></div></figure>
+<figure class="highlight text"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br></pre></td><td class="code"><pre><span class="line">时刻 0ms     手里有 64KB 额度 → 开始发</span><br><span class="line">时刻 ~100ms  64KB 全发完，额度=0，被禁止发送（停）</span><br><span class="line">             对方消费数据后回一个 WINDOW_UPDATE 补额度，这个包要走一个来回 = 100ms</span><br><span class="line">时刻 ~200ms  额度恢复 → 又开始发，又发完，又停……</span><br></pre></td></tr></table></figure>
 <p>停不是网络堵、不是 TCP 卡，是<strong>额度用光，而补额度的回执还在路上</strong>——在回执到达前，发送方手里那个 0 是协议红线，绕不过去。而且这个&quot;停&quot;正是流控的目的本身：接收方消费不动时就故意不补窗，让发送方停在 0——它是保护机制，只是在&quot;接收方明明来得及、窗口却只有 64KB&quot;的场景里，保护就变成了限速带。</p>
 <p><strong>算术就一行。</strong> 每个循环周期恰好一个 RTT，每周期最多搬一个窗口的字节，所以：</p>
-<figure class="highlight text"><div class="table-scroll" tabindex="0"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br></pre></td><td class="code"><pre><span class="line">速率 = 窗口 ÷ RTT</span><br><span class="line">     = 64KB ÷ 0.1s</span><br><span class="line">     = 640 KB/s</span><br><span class="line">     × 8（Byte→bit）≈ 5 Mbps</span><br></pre></td></tr></table></div></figure>
+<figure class="highlight text"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br></pre></td><td class="code"><pre><span class="line">速率 = 窗口 ÷ RTT</span><br><span class="line">     = 64KB ÷ 0.1s</span><br><span class="line">     = 640 KB/s</span><br><span class="line">     × 8（Byte→bit）≈ 5 Mbps</span><br></pre></td></tr></table></figure>
 <p>窗口是分子、RTT 是分母：窗口越大越快，延迟越大越慢。RTT 200ms 的跨国链路同样 64KB，只剩约 2.6Mbps。所以 5Mbps 不是链路带宽，是&quot;64KB 额度 + 100ms 等待&quot;这个节奏自己算出来的天花板——发送方手再快也没用，每 100ms 只放行 64KB。</p>
 <p><strong>浏览器的办法：建连就把分子做大。</strong> 分母（RTT）动不了，只能动分子。两级窗口对应两条路，缺一不可：</p>
 <ul>
@@ -486,7 +486,7 @@
 </ul>
 <p>只做第一件没用：流窗口开到 6MB、连接窗口忘了补，整个连接依然只有 64KB 在飞，所有流一起被卡——这是自研实现最常见的流控 bug。真卡 64KB 龟速的，基本就是没做这两步的老旧客户端和自研实现。</p>
 <p><strong>日常还有第三步：边消费边续额。</strong> 初始值只是起点，接收方每从缓冲区读走一批就再发 <code>WINDOW_UPDATE</code> 加回去（常见策略是用掉一半补一半），让发送方手里的额度始终维持在高位，&quot;发满 → 等回执&quot;的循环根本轮不到发生。三级做完，分子从 64KB 变成十几 MB：</p>
-<figure class="highlight text"><div class="table-scroll" tabindex="0"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br></pre></td><td class="code"><pre><span class="line">64KB   ÷ 100ms ≈    5 Mbps   ← RFC 默认值</span><br><span class="line">6MB    ÷ 100ms ≈  480 Mbps   ← Chrome 流窗口</span><br><span class="line">15MB   ÷ 100ms ≈ 1.2 Gbps    ← Chrome 连接窗口</span><br></pre></td></tr></table></div></figure>
+<figure class="highlight text"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br></pre></td><td class="code"><pre><span class="line">64KB   ÷ 100ms ≈    5 Mbps   ← RFC 默认值</span><br><span class="line">6MB    ÷ 100ms ≈  480 Mbps   ← Chrome 流窗口</span><br><span class="line">15MB   ÷ 100ms ≈ 1.2 Gbps    ← Chrome 连接窗口</span><br></pre></td></tr></table></figure>
 <p>窗口比带宽时延积（BDP = 带宽 × RTT）大出一截，发送方永远&quot;手里有额度&quot;，限速带名存实亡。</p>
 <p>反方向的账也要算：窗口开太大，等于允许快发送方把数据灌进慢接收方的内存。所以流控既不能不补、也不能无脑开满——RFC 允许的窗口上限是 2^31−1，按那个开，一个慢客户端就能被灌爆。上线前压大文件场景，看的不是协议默认值，是你的客户端和网关实际通告了多少额度。</p>
 <h3 id="两个被高估的特性">两个被高估的特性</h3>
@@ -537,7 +537,7 @@
 </ul>
 <h2 id="四、三代对比与怎么选">四、三代对比与怎么选</h2>
 <p>把主线压成一张表（也是全文的骨架）：</p>
-<div class="table-scroll" tabindex="0"><table>
+<table>
 <thead>
 <tr>
 <th>维度</th>
@@ -596,7 +596,7 @@
 <td>实测对比（加密/用户态开销常见，幅度看卸载与实现）</td>
 </tr>
 </tbody>
-</table></div>
+</table>
 <p>表里的握手数字都是全新连接的完整握手：TLS 1.3 会话票据复用后，HTTP/2 同样能 0-RTT 早数据（机制见<a href="#%E4%BA%8C%E3%80%81HTTP-2%EF%BC%9A%E8%AF%9D%E6%9C%AF%E6%8D%A2%E4%BA%86%EF%BC%8C%E8%B7%AF%E8%BF%98%E6%98%AF%E9%82%A3%E6%9D%A1%E8%B7%AF">第二节的 0-RTT 段</a>），别把&quot;2 RTT&quot;读成 HTTP/2 永远快不过握手。</p>
 <p><strong>选型</strong>按场景拆开看：</p>
 <ul>
@@ -607,7 +607,7 @@
 </ul>
 <p>无论开哪版，<strong>TCP 版 HTTP 的回退通道必须留着</strong>（h3 一般退到 h2，不必一律退 1.1），Alt-Svc 和 ALPN 替你兜住老设备。</p>
 <p>升级协议还有两件事：一是标准的红利比自研大，跟着工业标准走，开源生态和协作效率是白送的；二是每个版本配一套新观测，1.1 看连接数和池复用率，2 看 GOAWAY/RST 计数和流级错误，3 看 h3 协商率、回退率、0-RTT 成功率、qlog 丢包指标。没有配套观测的升级，出了问题只能猜。几条能直接抄的（网卡名按本机改）：</p>
-<figure class="highlight bash"><div class="table-scroll" tabindex="0"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br></pre></td><td class="code"><pre><span class="line"><span class="comment"># 协商了哪个版本：curl 的 -v 会打印 ALPN 结果（server accepted h2 / http/1.1）</span></span><br><span class="line">curl -sv --http2 https://host/ -o /dev/null 2&gt;&amp;1 | grep -i alpn</span><br><span class="line"><span class="comment"># h2 帧级：盯 GOAWAY(0x07) 和 RST_STREAM(0x03)，按错误码分布归因</span></span><br><span class="line">tshark -i en0 -f <span class="string">&quot;tcp port 443&quot;</span> -Y <span class="string">&quot;http2.type == 0x07 || http2.type == 0x03&quot;</span> -O http2</span><br><span class="line"><span class="comment"># h3：QUIC 包级 + qlog（丢包、RTT、cwnd），qvis 看时间线；h3 的 curl 要带 --http3 的构建</span></span><br><span class="line">tshark -i en0 -f <span class="string">&quot;udp port 443&quot;</span> -Y quic</span><br></pre></td></tr></table></div></figure>
+<figure class="highlight bash"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br></pre></td><td class="code"><pre><span class="line"><span class="comment"># 协商了哪个版本：curl 的 -v 会打印 ALPN 结果（server accepted h2 / http/1.1）</span></span><br><span class="line">curl -sv --http2 https://host/ -o /dev/null 2&gt;&amp;1 | grep -i alpn</span><br><span class="line"><span class="comment"># h2 帧级：盯 GOAWAY(0x07) 和 RST_STREAM(0x03)，按错误码分布归因</span></span><br><span class="line">tshark -i en0 -f <span class="string">&quot;tcp port 443&quot;</span> -Y <span class="string">&quot;http2.type == 0x07 || http2.type == 0x03&quot;</span> -O http2</span><br><span class="line"><span class="comment"># h3：QUIC 包级 + qlog（丢包、RTT、cwnd），qvis 看时间线；h3 的 curl 要带 --http3 的构建</span></span><br><span class="line">tshark -i en0 -f <span class="string">&quot;udp port 443&quot;</span> -Y quic</span><br></pre></td></tr></table></figure>
 <h2 id="最终结论">最终结论</h2>
 <p>回主线：1.1 的病是应用层排队；2 治好它，代价是所有请求共用一条 TCP 字节流，缺口后面的字节全等；3 把可靠交付拆到每条流，代价是 CPU、排障复杂度和封 UDP 的网络。要不要上 HTTP/3 落在自己的环境：机房低丢包先跑 2，公网、移动、弱网值得测 3，回退通道永远留着；上线盯 h3 协商率、回退率、GOAWAY/RST 计数和每请求 CPU。HTTP 语义三十年没变，变的一直是底下那层——一层修不动的时候，答案往往在它下面一层。</p>
 <h2 id="参考资料">参考资料</h2>
@@ -786,7 +786,7 @@
     <span class="post-meta-item-icon">
       <i class="fa fa-chart-line"></i>
     </span>
-    <span title="站点总字数">954k</span>
+    <span title="站点总字数">963k</span>
   </span>
 </div>
 <div class="busuanzi-count">

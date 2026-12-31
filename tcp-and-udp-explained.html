@@ -18,7 +18,7 @@
 <link rel="stylesheet" href="/lib/@fortawesome/fontawesome-free/css/all.min.css">
   <link rel="stylesheet" href="/lib/@fancyapps/ui/dist/fancybox/fancybox.css">
 
-<script class="next-config" data-name="main" type="application/json">{"hostname":"jiankunking.com","root":"/","images":"/images","scheme":"Mist","darkmode":false,"version":"8.29.1","exturl":false,"sidebar":{"position":"left","width_expanded":320,"width_dual_column":240,"display":"hide","padding":18,"offset":12},"hljswrap":true,"codeblock":{"theme":{"light":"default","dark":"stackoverflow-dark"},"prism":{"light":"prism","dark":"prism-dark"},"copy_button":{"enable":true,"style":"mac","show_result":true},"fold":{"enable":false,"height":500},"language":false},"bookmark":{"enable":false,"color":"#222","save":"auto"},"mediumzoom":false,"lazyload":false,"pangu":false,"comments":{"style":"tabs","active":"giscus","storage":true,"lazyload":true,"nav":null,"activeClass":"giscus"},"stickytabs":false,"motion":{"enable":false,"async":false,"duration":200,"transition":{"menu_item":"fadeInDown","post_block":"fadeIn","post_header":"fadeInDown","post_body":"fadeInDown","coll_header":"fadeInLeft","sidebar":"fadeInUp"}},"i18n":{"placeholder":"搜索...","empty":"没有找到任何搜索结果：${query}","hits_time":"找到 ${hits} 个搜索结果（用时 ${time} 毫秒）","hits":"找到 ${hits} 个搜索结果"},"path":"/search.json","localsearch":{"enable":true,"top_n_per_article":1,"unescape":false,"preload":false}}</script><script src="/js/config.js" defer></script>
+<script class="next-config" data-name="main" type="application/json">{"hostname":"jiankunking.com","root":"/","images":"/images","scheme":"Mist","darkmode":false,"version":"8.29.1","exturl":false,"sidebar":{"position":"left","width_expanded":320,"width_dual_column":240,"display":"hide","padding":18,"offset":12},"hljswrap":true,"codeblock":{"theme":{"light":"default","dark":"stackoverflow-dark"},"prism":{"light":"prism","dark":"prism-dark"},"copy_button":{"enable":true,"style":"mac","show_result":true},"fold":{"enable":true,"height":500},"language":false},"bookmark":{"enable":false,"color":"#222","save":"auto"},"mediumzoom":false,"lazyload":false,"pangu":false,"comments":{"style":"tabs","active":"giscus","storage":true,"lazyload":true,"nav":null,"activeClass":"giscus"},"stickytabs":false,"motion":{"enable":false,"async":false,"duration":200,"transition":{"menu_item":"fadeInDown","post_block":"fadeIn","post_header":"fadeInDown","post_body":"fadeInDown","coll_header":"fadeInLeft","sidebar":"fadeInUp"}},"i18n":{"placeholder":"搜索...","empty":"没有找到任何搜索结果：${query}","hits_time":"找到 ${hits} 个搜索结果（用时 ${time} 毫秒）","hits":"找到 ${hits} 个搜索结果"},"path":"/search.json","localsearch":{"enable":true,"top_n_per_article":1,"unescape":false,"preload":false}}</script><script src="/js/config.js" defer></script>
 
     <meta name="description" content="以序号账本为主线解释 TCP 与 UDP 的取舍：从三次握手、累计确认与重传，到两个窗口与字节流，再看端口耗尽、监听队列溢出、僵尸连接和 UDP 静默丢包怎么排查。">
 <meta property="og:type" content="article">
@@ -204,7 +204,7 @@
   <nav class="site-state">
       <div class="site-state-item site-state-posts">
         <a href="/archives/">
-          <span class="site-state-item-count">179</span>
+          <span class="site-state-item-count">180</span>
           <span class="site-state-item-name">日志</span>
         </a>
       </div>
@@ -350,7 +350,7 @@
         <i class="far fa-clock"></i>
       </span>
       <span class="post-meta-item-text">阅读时长 &asymp;</span>
-      <span>10 分钟</span>
+      <span>10 分钟（不含代码块）</span>
     </span>
 </div>
 
@@ -369,7 +369,7 @@
 <div id="s-1"></div>
 <h2 id="一、传输层在解决什么">一、传输层在解决什么</h2>
 <p>先看数据的旅程：应用数据装进 TCP 的 Segment，Segment 装进 IP 的 Packet，Packet 装进以太网 Frame。到了对端，一层层剥开。</p>
-<p><a id="fig-1"></a><img src="/images/tcp-and-udp-explained/f00-encapsulation.svg" alt="图 1 封装与分层：协议各占一层，应用数据逐层加上 TCP/UDP、IP、以太网的首部" loading="eager" fetchpriority="high" decoding="async" width="720" height="464"></p>
+<p><a id="fig-1"></a><img src="/images/tcp-and-udp-explained/f00-encapsulation.svg" alt="图 1 封装与分层：协议各占一层，应用数据逐层加上 TCP/UDP、IP、以太网的首部" loading="lazy" decoding="async" width="720" height="464"></p>
 <p>问题在于 IP 那层的承诺只有一句话：尽力而为。包会丢、会乱序、会重复、会迟到，没人负责通知你。而应用层想要的是：我发出去的这段数据，完整地、按顺序地、不重复不遗漏地，到达对方的进程。</p>
 <p>这个缺口必须有人补。传输层给了两个答案：</p>
 <ul>
@@ -386,7 +386,7 @@
 <div id="s-2-2"></div>
 <h3 id="2-2-三次握手：真正在谈的是-序号从哪开始">2.2 三次握手：真正在谈的是&quot;序号从哪开始&quot;</h3>
 <p>TCP 连接的实质是双方各记一本账，握手的目的就是把两本账的起点对齐，顺便谈好规则。</p>
-<figure class="highlight text"><div class="table-scroll" tabindex="0"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br></pre></td><td class="code"><pre><span class="line">client                            server</span><br><span class="line">  ------ SYN(seq=x) ----------------&gt;</span><br><span class="line">  &lt;----- SYN+ACK(seq=y, ack=x+1) ----</span><br><span class="line">  ------ ACK(ack=y+1) ---------------&gt;</span><br></pre></td></tr></table></div></figure>
+<figure class="highlight text"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br></pre></td><td class="code"><pre><span class="line">client                            server</span><br><span class="line">  ------ SYN(seq=x) ----------------&gt;</span><br><span class="line">  &lt;----- SYN+ACK(seq=y, ack=x+1) ----</span><br><span class="line">  ------ ACK(ack=y+1) ---------------&gt;</span><br></pre></td></tr></table></figure>
 <p><a id="anim-1"></a><img src="/images/tcp-and-udp-explained/01-handshake-states.svg" alt="动图 1 三次握手到四次挥手，两端按各自收发报文的时机切换状态" loading="lazy" decoding="async" width="720" height="500"></p>
 <p>第一步 SYN，客户端报出&quot;我的账本从 x 开始&quot;，SYN 这个动作本身占一个序号（所以是 x+1）。第二步服务端一条消息干两件事：ACK 客户端的 x+1，同时报出自己的起点 y（SYN）。第三步客户端确认 y+1。到此，两个方向的账本起点、以及要带的规则（MSS、窗口缩放、SACK 许可、时间戳，这些都在 SYN 里协商）全部谈妥。</p>
 <p>为什么两次不行？根本理由是防止历史重复连接造成混乱：服务端收到一个 SYN 时，可能分不清它是新请求，还是旧连接迟到的包。第三次 ACK 确认的是服务端<strong>这一次</strong>发出的 SYN 的序号；服务端收到这个确认才进入 <code>ESTABLISHED</code>。客户端收到有效的 SYN-ACK 时就已进入 <code>ESTABLISHED</code>，两端的时机不同。</p>
@@ -471,7 +471,7 @@
 <div id="s-4"></div>
 <h2 id="四、两者的区别">四、两者的区别</h2>
 <p>别背特性表，把它们当成两份不同的服务合同：</p>
-<div class="table-scroll" tabindex="0"><table>
+<table>
 <thead>
 <tr>
 <th>维度</th>
@@ -521,7 +521,7 @@
 <td>你的应用代码</td>
 </tr>
 </tbody>
-</table></div>
+</table>
 <p>优劣势是同一件事的两面：TCP 的可靠是拿状态、延迟、复杂度换的；UDP 的轻快是把可靠性、顺序、拥塞公平性退给应用换的。生产上出的问题，基本都是对这份合同的某一条估计不足，以为 TCP 免费（忽略了状态和连接管理的代价），或者以为 UDP 够用（忽略了丢包、拥塞、NAT 的代价）。</p>
 <div id="s-5"></div>
 <h2 id="五、常见生产故障怎么排查">五、常见生产故障怎么排查</h2>
@@ -580,7 +580,7 @@
 </ul>
 <p><a id="fig-9"></a><img src="/images/tcp-and-udp-explained/f08-selection-tree.svg" alt="图 9 按数据过期后是否值得补来选择 TCP、QUIC 流或数据报" loading="lazy" decoding="async" width="720" height="330"></p>
 <p>监控对应两套：</p>
-<figure class="highlight bash"><div class="table-scroll" tabindex="0"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br><span class="line">8</span><br><span class="line">9</span><br><span class="line">10</span><br><span class="line">11</span><br></pre></td><td class="code"><pre><span class="line"><span class="comment"># TCP</span></span><br><span class="line">ss -lnt                          <span class="comment"># 监听 socket：Recv-Q 当前待 accept 数，Send-Q 为上限</span></span><br><span class="line">nstat -az TcpExtListenOverflows TcpExtListenDrops <span class="comment"># 绝对计数，对比故障时段增量</span></span><br><span class="line">ss -Hant | awk <span class="string">&#x27;&#123;print $1&#125;&#x27;</span> | <span class="built_in">sort</span> | <span class="built_in">uniq</span> -c  <span class="comment"># TCP 状态分布</span></span><br><span class="line">ss -ti                           <span class="comment"># 连接的 cwnd / rtt / rto / retrans</span></span><br><span class="line">ss -s                            <span class="comment"># socket 总量和状态摘要</span></span><br><span class="line">nstat -az | grep -i tcp          <span class="comment"># RetransSegs 等重传计数</span></span><br><span class="line"></span><br><span class="line"><span class="comment"># UDP</span></span><br><span class="line">nstat -az | grep -i udp          <span class="comment"># UdpRcvbufErrors / UdpInErrors / UdpInCsumErrors</span></span><br><span class="line">ss -u -a -m                      <span class="comment"># UDP 缓冲区占用与 drops</span></span><br></pre></td></tr></table></div></figure>
+<figure class="highlight bash"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br><span class="line">8</span><br><span class="line">9</span><br><span class="line">10</span><br><span class="line">11</span><br></pre></td><td class="code"><pre><span class="line"><span class="comment"># TCP</span></span><br><span class="line">ss -lnt                          <span class="comment"># 监听 socket：Recv-Q 当前待 accept 数，Send-Q 为上限</span></span><br><span class="line">nstat -az TcpExtListenOverflows TcpExtListenDrops <span class="comment"># 绝对计数，对比故障时段增量</span></span><br><span class="line">ss -Hant | awk <span class="string">&#x27;&#123;print $1&#125;&#x27;</span> | <span class="built_in">sort</span> | <span class="built_in">uniq</span> -c  <span class="comment"># TCP 状态分布</span></span><br><span class="line">ss -ti                           <span class="comment"># 连接的 cwnd / rtt / rto / retrans</span></span><br><span class="line">ss -s                            <span class="comment"># socket 总量和状态摘要</span></span><br><span class="line">nstat -az | grep -i tcp          <span class="comment"># RetransSegs 等重传计数</span></span><br><span class="line"></span><br><span class="line"><span class="comment"># UDP</span></span><br><span class="line">nstat -az | grep -i udp          <span class="comment"># UdpRcvbufErrors / UdpInErrors / UdpInCsumErrors</span></span><br><span class="line">ss -u -a -m                      <span class="comment"># UDP 缓冲区占用与 drops</span></span><br></pre></td></tr></table></figure>
 <h2 id="小结">小结</h2>
 <p>先按交付要求选协议，再按证据排障：监听队列长度告诉你现在有多少连接在排队，溢出计数告诉你故障时段有没有溢出；UDP 的本机接收错误只解释端到端丢包的一部分。把连接状态、抓包和应用日志对上时间，通常比单看一个数字更有用。</p>
 <h2 id="参考资料">参考资料</h2>
@@ -760,7 +760,7 @@
     <span class="post-meta-item-icon">
       <i class="fa fa-chart-line"></i>
     </span>
-    <span title="站点总字数">954k</span>
+    <span title="站点总字数">963k</span>
   </span>
 </div>
 <div class="busuanzi-count">

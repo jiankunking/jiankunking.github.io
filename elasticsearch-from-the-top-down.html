@@ -18,7 +18,7 @@
 <link rel="stylesheet" href="/lib/@fortawesome/fontawesome-free/css/all.min.css">
   <link rel="stylesheet" href="/lib/@fancyapps/ui/dist/fancybox/fancybox.css">
 
-<script class="next-config" data-name="main" type="application/json">{"hostname":"jiankunking.com","root":"/","images":"/images","scheme":"Mist","darkmode":false,"version":"8.29.1","exturl":false,"sidebar":{"position":"left","width_expanded":320,"width_dual_column":240,"display":"hide","padding":18,"offset":12},"hljswrap":true,"codeblock":{"theme":{"light":"default","dark":"stackoverflow-dark"},"prism":{"light":"prism","dark":"prism-dark"},"copy_button":{"enable":true,"style":"mac","show_result":true},"fold":{"enable":false,"height":500},"language":false},"bookmark":{"enable":false,"color":"#222","save":"auto"},"mediumzoom":false,"lazyload":false,"pangu":false,"comments":{"style":"tabs","active":"giscus","storage":true,"lazyload":true,"nav":null,"activeClass":"giscus"},"stickytabs":false,"motion":{"enable":false,"async":false,"duration":200,"transition":{"menu_item":"fadeInDown","post_block":"fadeIn","post_header":"fadeInDown","post_body":"fadeInDown","coll_header":"fadeInLeft","sidebar":"fadeInUp"}},"i18n":{"placeholder":"搜索...","empty":"没有找到任何搜索结果：${query}","hits_time":"找到 ${hits} 个搜索结果（用时 ${time} 毫秒）","hits":"找到 ${hits} 个搜索结果"},"path":"/search.json","localsearch":{"enable":true,"top_n_per_article":1,"unescape":false,"preload":false}}</script><script src="/js/config.js" defer></script>
+<script class="next-config" data-name="main" type="application/json">{"hostname":"jiankunking.com","root":"/","images":"/images","scheme":"Mist","darkmode":false,"version":"8.29.1","exturl":false,"sidebar":{"position":"left","width_expanded":320,"width_dual_column":240,"display":"hide","padding":18,"offset":12},"hljswrap":true,"codeblock":{"theme":{"light":"default","dark":"stackoverflow-dark"},"prism":{"light":"prism","dark":"prism-dark"},"copy_button":{"enable":true,"style":"mac","show_result":true},"fold":{"enable":true,"height":500},"language":false},"bookmark":{"enable":false,"color":"#222","save":"auto"},"mediumzoom":false,"lazyload":false,"pangu":false,"comments":{"style":"tabs","active":"giscus","storage":true,"lazyload":true,"nav":null,"activeClass":"giscus"},"stickytabs":false,"motion":{"enable":false,"async":false,"duration":200,"transition":{"menu_item":"fadeInDown","post_block":"fadeIn","post_header":"fadeInDown","post_body":"fadeInDown","coll_header":"fadeInLeft","sidebar":"fadeInUp"}},"i18n":{"placeholder":"搜索...","empty":"没有找到任何搜索结果：${query}","hits_time":"找到 ${hits} 个搜索结果（用时 ${time} 毫秒）","hits":"找到 ${hits} 个搜索结果"},"path":"/search.json","localsearch":{"enable":true,"top_n_per_article":1,"unescape":false,"preload":false}}</script><script src="/js/config.js" defer></script>
 
     <meta name="description" content="从集群、节点、请求协调、索引路由、主分片和副本等上层视角，系统介绍Elasticsearch的工作方式，原文发表于2014年，历史实现已注明。">
 <meta property="og:type" content="article">
@@ -196,7 +196,7 @@
   <nav class="site-state">
       <div class="site-state-item site-state-posts">
         <a href="/archives/">
-          <span class="site-state-item-count">179</span>
+          <span class="site-state-item-count">180</span>
           <span class="site-state-item-name">日志</span>
         </a>
       </div>
@@ -341,7 +341,7 @@
         <i class="far fa-clock"></i>
       </span>
       <span class="post-meta-item-text">阅读时长 &asymp;</span>
-      <span>7 分钟</span>
+      <span>7 分钟（不含代码块）</span>
     </span>
 </div>
 
@@ -366,7 +366,7 @@
 <p>在被路由到正确的分片之后,我们将看看在分片级别发生了什么——例如什么构成了&quot;成功&quot;的索引操作,以及将文档和搜索转换为它们的Lucene等价物所需的转换.对于搜索请求,我们还将查看分散/聚集过程,这可能发生在多轮中.</p>
 <h2 id="A-Cluster-of-Nodes">A Cluster of Nodes</h2>
 <p>为了描述Elasticsearch的工作原理,我们需要某种集群拓扑.图中的集群描述了我们假设的集群类型.我们有一个带有两个分片的Elasticsearch索引,为了可用性在两个不同&quot;区域&quot;的数据节点之间进行复制；专用主节点(master-only节点)则分布在三个区域中.此外,我们有两个客户端节点,我们将通过它们发送请求.<br>
-<img src="/images/elasticsearch-top-down/cluster-topology.svg" alt="Sample Cluster Topology" loading="eager" fetchpriority="high" decoding="async" width="1200" height="600"></p>
+<img src="/images/elasticsearch-top-down/cluster-topology.svg" alt="Sample Cluster Topology" loading="lazy" decoding="async" width="1200" height="600"></p>
 <p>集群中的不同节点可以具有不同的角色(data and/or master – or none as a client)以及属性(例如区域/zone).我们有数据节点、主节点和客户端节点——在不同的区域,即具有不同的 node.zone 属性.本文中我们关注数据节点.想了解其他类型的节点,推荐阅读《Elasticsearch in Production》和《Java Clients for Elasticsearch》.</p>
 <h2 id="Request-Coordinators">Request Coordinators</h2>
 <p>当您向Elasticsearch中的节点发送请求时,该节点将成为该请求的协调器.它将决定将请求路由到哪些节点和分片,如何合并不同节点的响应,以及决定请求何时&quot;完成&quot;.虽然Elasticsearch会为您透明地处理这个问题,但高级分区方案需要有关内部处理和路由的知识.上述给定集群,客户端节点将充当协调器.</p>
@@ -383,7 +383,7 @@
 <h2 id="Index-Requests">Index Requests</h2>
 <p>索引请求是创建或更改索引中文档的请求.无论是新建文档、删除文档还是更新文档,都不是很重要,所以我们统称为&quot;索引请求&quot;.</p>
 <p>考虑以下批量请求:</p>
-<figure class="highlight text"><div class="table-scroll" tabindex="0"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br><span class="line">8</span><br><span class="line">9</span><br><span class="line">10</span><br><span class="line">11</span><br><span class="line">12</span><br><span class="line">13</span><br><span class="line">14</span><br><span class="line">15</span><br><span class="line">16</span><br><span class="line">17</span><br><span class="line">18</span><br><span class="line">19</span><br><span class="line">20</span><br><span class="line">21</span><br><span class="line">22</span><br><span class="line">23</span><br><span class="line">24</span><br><span class="line">25</span><br><span class="line">26</span><br><span class="line">27</span><br><span class="line">28</span><br><span class="line">29</span><br><span class="line">30</span><br><span class="line">31</span><br><span class="line">32</span><br><span class="line">33</span><br></pre></td><td class="code"><pre><span class="line">&#123;</span><br><span class="line">	&quot;index&quot;: &#123;</span><br><span class="line">		&quot;_index&quot;: &quot;tweets&quot;,</span><br><span class="line">		&quot;_type&quot;: &quot;tweet&quot;,</span><br><span class="line">		&quot;_id&quot;: &quot;502878691740090369&quot;</span><br><span class="line">	&#125;</span><br><span class="line">&#125;</span><br><span class="line">&#123;</span><br><span class="line">	&quot;user&quot;: &quot;mikepluta&quot;,</span><br><span class="line">	&quot;tweet&quot;: &quot;Moore&#x27;s Law for #BigData: The amount of nonsense packed into the term \&quot;BigData\&quot; doubles approximately every two years&quot;</span><br><span class="line">&#125;</span><br><span class="line">&#123;</span><br><span class="line">	&quot;index&quot;: &#123;</span><br><span class="line">		&quot;_index&quot;: &quot;tweets&quot;,</span><br><span class="line">		&quot;_type&quot;: &quot;tweet&quot;,</span><br><span class="line">		&quot;_id&quot;: &quot;475944863175671808&quot;</span><br><span class="line">	&#125;</span><br><span class="line">&#125;</span><br><span class="line">&#123;</span><br><span class="line">	&quot;user&quot;: &quot;viktorklang&quot;,</span><br><span class="line">	&quot;tweet&quot;: &quot;For resilient software, \&quot;What could possibly go wrong?\&quot; should be the famous first words; not last.&quot;</span><br><span class="line">&#125;</span><br><span class="line">&#123;</span><br><span class="line">	&quot;index&quot;: &#123;</span><br><span class="line">		&quot;_index&quot;: &quot;logs-2014-10-14&quot;,</span><br><span class="line">		&quot;_type&quot;: &quot;log&quot;,</span><br><span class="line">		&quot;_consistency&quot;: &quot;all&quot;</span><br><span class="line">	&#125;</span><br><span class="line">&#125;</span><br><span class="line">&#123;</span><br><span class="line">	&quot;@timestamp&quot;: &quot;2014-10-14T12:34:56Z&quot;,</span><br><span class="line">	&quot;message&quot;: &quot;Suddenly the Dungeon collapses!! - You die...&quot;</span><br><span class="line">&#125;</span><br></pre></td></tr></table></div></figure>
+<figure class="highlight text"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br><span class="line">8</span><br><span class="line">9</span><br><span class="line">10</span><br><span class="line">11</span><br><span class="line">12</span><br><span class="line">13</span><br><span class="line">14</span><br><span class="line">15</span><br><span class="line">16</span><br><span class="line">17</span><br><span class="line">18</span><br><span class="line">19</span><br><span class="line">20</span><br><span class="line">21</span><br><span class="line">22</span><br><span class="line">23</span><br><span class="line">24</span><br><span class="line">25</span><br><span class="line">26</span><br><span class="line">27</span><br><span class="line">28</span><br><span class="line">29</span><br><span class="line">30</span><br><span class="line">31</span><br><span class="line">32</span><br><span class="line">33</span><br></pre></td><td class="code"><pre><span class="line">&#123;</span><br><span class="line">	&quot;index&quot;: &#123;</span><br><span class="line">		&quot;_index&quot;: &quot;tweets&quot;,</span><br><span class="line">		&quot;_type&quot;: &quot;tweet&quot;,</span><br><span class="line">		&quot;_id&quot;: &quot;502878691740090369&quot;</span><br><span class="line">	&#125;</span><br><span class="line">&#125;</span><br><span class="line">&#123;</span><br><span class="line">	&quot;user&quot;: &quot;mikepluta&quot;,</span><br><span class="line">	&quot;tweet&quot;: &quot;Moore&#x27;s Law for #BigData: The amount of nonsense packed into the term \&quot;BigData\&quot; doubles approximately every two years&quot;</span><br><span class="line">&#125;</span><br><span class="line">&#123;</span><br><span class="line">	&quot;index&quot;: &#123;</span><br><span class="line">		&quot;_index&quot;: &quot;tweets&quot;,</span><br><span class="line">		&quot;_type&quot;: &quot;tweet&quot;,</span><br><span class="line">		&quot;_id&quot;: &quot;475944863175671808&quot;</span><br><span class="line">	&#125;</span><br><span class="line">&#125;</span><br><span class="line">&#123;</span><br><span class="line">	&quot;user&quot;: &quot;viktorklang&quot;,</span><br><span class="line">	&quot;tweet&quot;: &quot;For resilient software, \&quot;What could possibly go wrong?\&quot; should be the famous first words; not last.&quot;</span><br><span class="line">&#125;</span><br><span class="line">&#123;</span><br><span class="line">	&quot;index&quot;: &#123;</span><br><span class="line">		&quot;_index&quot;: &quot;logs-2014-10-14&quot;,</span><br><span class="line">		&quot;_type&quot;: &quot;log&quot;,</span><br><span class="line">		&quot;_consistency&quot;: &quot;all&quot;</span><br><span class="line">	&#125;</span><br><span class="line">&#125;</span><br><span class="line">&#123;</span><br><span class="line">	&quot;@timestamp&quot;: &quot;2014-10-14T12:34:56Z&quot;,</span><br><span class="line">	&quot;message&quot;: &quot;Suddenly the Dungeon collapses!! - You die...&quot;</span><br><span class="line">&#125;</span><br></pre></td></tr></table></figure>
 <p>处理这个请求的节点需要考虑几个问题:</p>
 <ul>
 <li>tweets和logs的路由配置是什么？这可以通过查看集群状态中的映射来确定.对于tweets,可能存在基于用户的路由,因此tweets的<font color=DeepPink><strong>user</strong></font>属性应确定将文档路由到哪个分片.我们将在下一节中查看一些示例.</li>
@@ -428,7 +428,7 @@
 <p><font color=DeepPink><strong>与索引请求一样,必须路由搜索请求.如果没有指定路由,搜索将命中所有不同的分片——如果指定了路由,则搜索将命中特定的分片.</strong></font></p>
 <p>识别出相关分片后,协调器将在该分片的可用副本中进行选择,以尝试平衡负载.</p>
 <p>假设我们有以下搜索.我们对字段标题和描述进行了multi_match查询,搜索&quot;Holy Grail&quot;.我们想要排名前十的作者和排名前十的书,更喜欢标题匹配.</p>
-<figure class="highlight http"><div class="table-scroll" tabindex="0"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br><span class="line">8</span><br><span class="line">9</span><br><span class="line">10</span><br><span class="line">11</span><br><span class="line">12</span><br><span class="line">13</span><br><span class="line">14</span><br><span class="line">15</span><br><span class="line">16</span><br><span class="line">17</span><br></pre></td><td class="code"><pre><span class="line">POST /books/book/_search</span><br><span class="line"><span class="attribute">query</span>:</span><br><span class="line">    filtered:</span><br><span class="line">        filter:</span><br><span class="line">            term:</span><br><span class="line">                tag: python</span><br><span class="line">        query:</span><br><span class="line">            multi_match:</span><br><span class="line">                query: Holy Grail</span><br><span class="line">                fields: [title^5, description]</span><br><span class="line"><span class="attribute">aggregations</span>:</span><br><span class="line">   author_id:</span><br><span class="line">        terms:</span><br><span class="line">            field:author_id</span><br><span class="line">            size: 10</span><br><span class="line">            shard_size: 100</span><br><span class="line"><span class="attribute">size</span><span class="punctuation">: </span>10</span><br></pre></td></tr></table></div></figure>
+<figure class="highlight http"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br><span class="line">8</span><br><span class="line">9</span><br><span class="line">10</span><br><span class="line">11</span><br><span class="line">12</span><br><span class="line">13</span><br><span class="line">14</span><br><span class="line">15</span><br><span class="line">16</span><br><span class="line">17</span><br></pre></td><td class="code"><pre><span class="line">POST /books/book/_search</span><br><span class="line"><span class="attribute">query</span>:</span><br><span class="line">    filtered:</span><br><span class="line">        filter:</span><br><span class="line">            term:</span><br><span class="line">                tag: python</span><br><span class="line">        query:</span><br><span class="line">            multi_match:</span><br><span class="line">                query: Holy Grail</span><br><span class="line">                fields: [title^5, description]</span><br><span class="line"><span class="attribute">aggregations</span>:</span><br><span class="line">   author_id:</span><br><span class="line">        terms:</span><br><span class="line">            field:author_id</span><br><span class="line">            size: 10</span><br><span class="line">            shard_size: 100</span><br><span class="line"><span class="attribute">size</span><span class="punctuation">: </span>10</span><br></pre></td></tr></table></figure>
 <p>我们没有指定搜索的类型,所以将使用默认值——query_then_fetch.不要将这种&quot;搜索类型&quot;与上面讨论的类型混淆! 命名是困难的.</p>
 <p>本质上,&quot;先查询再获取&quot;意味着会有两轮查找.稍后我们会将此搜索类型与其他搜索类型进行比较.</p>
 <p>首先,每个分片各自找到前10条命中结果并发回它们的ID(最多10×n条).这些ID随后由协调器合并,找出真正的前10名,之后再向托管这些文档的分片请求完整的文档.要得到全局前10条命中结果,向每个分片各要前10条就够了.稍后我们将看到为什么这对于聚合是不同的.</p>
@@ -451,7 +451,7 @@
 <blockquote>
 <p>译者补充:下表为译者根据上下文整理,原文无此表.</p>
 </blockquote>
-<div class="table-scroll" tabindex="0"><table>
+<table>
 <thead>
 <tr>
 <th>维度</th>
@@ -481,7 +481,7 @@
 <td>文档很多时，动态创建开销比较大，而且占内存</td>
 </tr>
 </tbody>
-</table></div>
+</table>
 <p>自下而上文章中关于倒排索引和索引术语的部分描述了如何按段执行搜索,因此我们将在此跳过重复.然而,值得重复的是,搜索发生在多个独立的段上并合并——很像分片的工作方式.有几种缓存可以提高搜索性能,所有缓存都按段划分:</p>
 <ul>
 <li>如果tag:python过滤器被缓存,它可以立即被重用.</li>
@@ -670,7 +670,7 @@
     <span class="post-meta-item-icon">
       <i class="fa fa-chart-line"></i>
     </span>
-    <span title="站点总字数">954k</span>
+    <span title="站点总字数">963k</span>
   </span>
 </div>
 <div class="busuanzi-count">

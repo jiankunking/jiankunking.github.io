@@ -1,0 +1,948 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+<meta name="viewport" content="width=device-width">
+<meta name="theme-color" content="#222"><meta name="generator" content="Hexo 8.1.2">
+  <link rel="preload" href="/css/main.css" as="style">
+
+  <link rel="apple-touch-icon" sizes="180x180" href="/images/apple-touch-icon-next.png">
+  <link rel="icon" type="image/png" sizes="32x32" href="/images/favicon-32x32-next.png">
+  <link rel="icon" type="image/png" sizes="16x16" href="/images/favicon-16x16-next.png">
+  <link rel="mask-icon" href="/images/logo.svg" color="#222">
+
+<link rel="stylesheet" href="/css/main.css">
+
+
+
+<link rel="stylesheet" href="/lib/@fortawesome/fontawesome-free/css/all.min.css">
+  <link rel="stylesheet" href="/lib/@fancyapps/ui/dist/fancybox/fancybox.css">
+
+<script class="next-config" data-name="main" type="application/json">{"hostname":"jiankunking.com","root":"/","images":"/images","scheme":"Mist","darkmode":false,"version":"8.29.1","exturl":false,"sidebar":{"position":"left","width_expanded":320,"width_dual_column":240,"display":"hide","padding":18,"offset":12},"hljswrap":true,"codeblock":{"theme":{"light":"default","dark":"stackoverflow-dark"},"prism":{"light":"prism","dark":"prism-dark"},"copy_button":{"enable":true,"style":"mac","show_result":true},"fold":{"enable":true,"height":500},"language":false},"bookmark":{"enable":false,"color":"#222","save":"auto"},"mediumzoom":false,"lazyload":false,"pangu":false,"comments":{"style":"tabs","active":"giscus","storage":true,"lazyload":true,"nav":null,"activeClass":"giscus"},"stickytabs":false,"motion":{"enable":false,"async":false,"duration":200,"transition":{"menu_item":"fadeInDown","post_block":"fadeIn","post_header":"fadeInDown","post_body":"fadeInDown","coll_header":"fadeInLeft","sidebar":"fadeInUp"}},"i18n":{"placeholder":"搜索...","empty":"没有找到任何搜索结果：${query}","hits_time":"找到 ${hits} 个搜索结果（用时 ${time} 毫秒）","hits":"找到 ${hits} 个搜索结果"},"path":"/search.json","localsearch":{"enable":true,"top_n_per_article":1,"unescape":false,"preload":false}}</script><script src="/js/config.js" defer></script>
+
+    <meta name="description" content="API7 Gateway 3.9.19-patch.4 的 apisix_shared_dict_free_space_bytes 为何只降不升？从过期指标未回收、key_count 被淘汰追到 worker 死循环，对比指标库升级到 1.3.0 前后的内存曲线。">
+<meta property="og:type" content="article">
+<meta property="og:title" content="free_space 只降不升：API7 网关 Prometheus 共享内存不回收分析">
+<meta property="og:url" content="https://jiankunking.com/api7-prometheus-shared-dict-expired-space-not-reclaimed.html">
+<meta property="og:site_name" content="衣舞晨风（jiankunking）">
+<meta property="og:description" content="API7 Gateway 3.9.19-patch.4 的 apisix_shared_dict_free_space_bytes 为何只降不升？从过期指标未回收、key_count 被淘汰追到 worker 死循环，对比指标库升级到 1.3.0 前后的内存曲线。">
+<meta property="og:locale" content="zh_CN">
+
+
+
+
+
+
+<meta property="article:published_time" content="2026-12-30T03:00:00.000Z">
+<meta property="article:modified_time" content="2026-12-30T03:00:00.000Z">
+<meta property="article:author" content="衣舞晨风（jiankunking）">
+<meta property="article:tag" content="API7">
+<meta property="article:tag" content="APISIX">
+<meta property="article:tag" content="CPU-Saturation">
+<meta property="article:tag" content="Lua">
+<meta property="article:tag" content="Memory-Management">
+<meta property="article:tag" content="Observability">
+<meta property="article:tag" content="OpenResty">
+<meta property="article:tag" content="Prometheus">
+<meta property="article:tag" content="Troubleshooting">
+<meta name="twitter:card" content="summary_large_image">
+
+
+
+<link rel="canonical" href="https://jiankunking.com/api7-prometheus-shared-dict-expired-space-not-reclaimed.html">
+
+
+<script class="next-config" data-name="page" type="application/json">{"sidebar":"","isHome":false,"isPost":true,"lang":"zh-CN","comments":true,"permalink":"https://jiankunking.com/api7-prometheus-shared-dict-expired-space-not-reclaimed.html","path":"api7-prometheus-shared-dict-expired-space-not-reclaimed.html","title":"free_space 只降不升：API7 网关 Prometheus 共享内存不回收分析"}</script>
+
+<script class="next-config" data-name="calendar" type="application/json">""</script>
+<title>free_space 只降不升：API7 网关 Prometheus 共享内存不回收分析 | 衣舞晨风（jiankunking）</title>
+  
+    <script async src="https://www.googletagmanager.com/gtag/js?id=G-7603QLL6LM"></script>
+  <script class="next-config" data-name="google_analytics" type="application/json">{"tracking_id":"G-7603QLL6LM","only_pageview":false,"measure_protocol_api_secret":null}</script>
+  <script src="/js/third-party/analytics/google-analytics.js" defer></script>
+
+  <script src="/js/third-party/analytics/baidu-analytics.js" defer></script>
+  <script async src="https://hm.baidu.com/hm.js?3a234fd6ba55e88f18fe2d8e55dd52c5"></script>
+
+
+
+
+
+
+
+  
+  <script src="/lib/@fancyapps/ui/dist/fancybox/fancybox.umd.js" defer></script>
+<script src="/js/utils.js" defer></script><script src="/js/sidebar.js" defer></script><script src="/js/next-boot.js" defer></script>
+
+  
+  <script src="/lib/hexo-generator-searchdb/dist/search.js" defer></script>
+<script src="/js/site-search.js" defer></script>
+
+
+
+
+  <script src="/js/third-party/fancybox.js" defer></script>
+
+
+
+  
+  <script async src="https://busuanzi.ibruce.info/busuanzi/2.3/busuanzi.pure.mini.js"></script>
+
+
+
+
+<script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"BlogPosting","@id":"https://jiankunking.com/api7-prometheus-shared-dict-expired-space-not-reclaimed.html#article","url":"https://jiankunking.com/api7-prometheus-shared-dict-expired-space-not-reclaimed.html","mainEntityOfPage":{"@type":"WebPage","@id":"https://jiankunking.com/api7-prometheus-shared-dict-expired-space-not-reclaimed.html"},"headline":"free_space 只降不升：API7 网关 Prometheus 共享内存不回收分析","description":"API7 Gateway 3.9.19-patch.4 的 apisix_shared_dict_free_space_bytes 为何只降不升？从过期指标未回收、key_count 被淘汰追到 worker 死循环，对比指标库升级到 1.3.0 前后的内存曲线。","abstract":"API7 Gateway 3.9.19-patch.4 的 apisix_shared_dict_free_space_bytes 为何只降不升？从过期指标未回收、key_count 被淘汰追到 worker 死循环，对比指标库升级到 1.3.0 前后的内存曲线。","image":["https://jiankunking.com/images/og/api7-prometheus-shared-dict-expired-space-not-reclaimed.png"],"datePublished":"2026-12-30T03:00:00.000Z","dateModified":"2026-12-30T03:00:00.000Z","author":{"@id":"https://jiankunking.com/about/#person"},"publisher":{"@type":"Organization","@id":"https://jiankunking.com/#publisher","name":"衣舞晨风（jiankunking）","logo":{"@type":"ImageObject","url":"https://jiankunking.com/images/avatar/avatar.png"}},"articleSection":"Debugging","keywords":"API7, APISIX, CPU-Saturation, Lua, Memory-Management, Observability, OpenResty, Prometheus, Troubleshooting","inLanguage":"zh-CN","isPartOf":{"@id":"https://jiankunking.com/#website"},"hasPart":{"@id":"https://jiankunking.com/api7-prometheus-shared-dict-expired-space-not-reclaimed.html#faq"},"breadcrumb":{"@id":"https://jiankunking.com/api7-prometheus-shared-dict-expired-space-not-reclaimed.html#breadcrumb"},"license":"https://creativecommons.org/licenses/by-nc-nd/4.0/"},{"@type":"FAQPage","@id":"https://jiankunking.com/api7-prometheus-shared-dict-expired-space-not-reclaimed.html#faq","url":"https://jiankunking.com/api7-prometheus-shared-dict-expired-space-not-reclaimed.html#post-faq-title","mainEntity":[{"@type":"Question","name":"free_space 持续下降是内存泄漏吗？","acceptedAnswer":{"@type":"Answer","text":"从效果上是，准确说法是共享字典的有界空间泄漏。过期条目对所有字典 API 都读作 not found，业务上已不可达，但 slab 页永不归还，可用容量单调蒸发。与堆内存泄漏的区别是它有上限（字典容量），触顶后的代价是字典写满引发的 worker 死循环，而不是 OOM。"}},{"@type":"Question","name":"为什么回收修好了，曲线还是锯齿形而不是一条平线？","acceptedAnswer":{"@type":"Answer","text":"这是正常的：回收按 remove_expired_keys_interval 周期执行（默认 3600 秒），两次清理之间已过期但尚未回收的条目仍占着空间，曲线因此必然呈锯齿。要确认修复生效，直接看两件事——deriv(apisix_shared_dict_free_space_bytes[6h]) 是否从持续为负变成围绕 0 波动，以及回弹间隔是否约等于 3600 秒。"}},{"@type":"Question","name":"升级到 1.3.0 之后还需要调 remove_expired_keys_interval 吗？","acceptedAnswer":{"@type":"Answer","text":"默认 3600 秒通常足够。只有字典水位长期偏紧时才考虑调低，例如 600 秒，因为 flush_expired() 要持有字典锁扫描全部条目，间隔越小锁开销越频繁。另外多个实例共用同一字典时必须配相同间隔，否则最长的那个会压制其他实例的回收。"}},{"@type":"Question","name":"和之前那次\"设置 expire 就 CPU 打满\"是同一个问题吗？","acceptedAnswer":{"@type":"Answer","text":"不是。那次是 1.0.0 引入的：据 apache/apisix issue #13961，疑似过期指标重登记放大了索引全量同步（resync amplification），表现为多 worker 周期性尖峰、随流量起伏；本文这次是旧库 add() 的槽位冲突死循环，表现为单 worker 恒定 100%、停流量不恢复。一个\"变慢\"，一个\"卡死\"。"}}]},{"@type":"Person","@id":"https://jiankunking.com/about/#person","name":"衣舞晨风","alternateName":["jiankunking","衣舞晨风（jiankunking）"],"url":"https://jiankunking.com/about/","image":"https://jiankunking.com/images/avatar/avatar.png","jobTitle":"后端/架构师","description":"13 年后端与架构经验，先后主导 PaaS 平台、多云云原生网关与企业级 AI 网关的架构设计与生产落地，长期负责核心链路性能与稳定性治理，目前聚焦大模型统一接入与流量成本治理，最近也在做 Agent / RAG 相关实践。","homeLocation":{"@type":"Place","name":"青岛，中国"},"alumniOf":{"@type":"CollegeOrUniversity","name":"山东财经大学"},"hasOccupation":{"@type":"Occupation","name":"后端/架构师","description":"先后主导 PaaS 平台、多云云原生网关与企业级 AI 网关的架构设计与生产落地，目前聚焦大模型统一接入与流量成本治理。"},"sameAs":["https://github.com/jiankunking","https://blog.csdn.net/jiankunking"],"knowsAbout":["AI Gateway","AI Agent Engineering","Elasticsearch","Backend Architecture","Cloud Native","System Reliability"]},{"@type":"BreadcrumbList","@id":"https://jiankunking.com/api7-prometheus-shared-dict-expired-space-not-reclaimed.html#breadcrumb","itemListElement":[{"@type":"ListItem","position":1,"name":"衣舞晨风（jiankunking）","item":"https://jiankunking.com/"},{"@type":"ListItem","position":2,"name":"Debugging","item":"https://jiankunking.com/categories/debugging/"},{"@type":"ListItem","position":3,"name":"free_space 只降不升：API7 网关 Prometheus 共享内存不回收分析","item":"https://jiankunking.com/api7-prometheus-shared-dict-expired-space-not-reclaimed.html"}]}]}</script><link rel="alternate" type="text/plain" href="/llms.txt" title="LLM content index">
+<link rel="alternate" type="text/plain" href="/llms-full.txt" title="LLM full content index"><link rel="stylesheet" href="/css/design-tokens.css">
+  <noscript>
+    <link rel="stylesheet" href="/css/noscript.css">
+  </noscript>
+<link rel="alternate" href="/atom.xml" title="衣舞晨风（jiankunking）" type="application/atom+xml">
+<meta property="og:image" content="https://jiankunking.com/images/og/api7-prometheus-shared-dict-expired-space-not-reclaimed.png">
+<meta property="og:image:alt" content="free_space 只降不升：API7 网关 Prometheus 共享内存不回收分析">
+<meta name="twitter:image" content="https://jiankunking.com/images/og/api7-prometheus-shared-dict-expired-space-not-reclaimed.png">
+<meta name="twitter:image:alt" content="free_space 只降不升：API7 网关 Prometheus 共享内存不回收分析">
+</head>
+
+<body itemscope itemtype="http://schema.org/WebPage">
+<a class="skip-link" href="#main">跳到主内容</a>
+  <div class="headband"></div>
+
+  <main id="main" class="main">
+    <div class="column">
+      <header class="header" itemscope itemtype="http://schema.org/WPHeader">
+<div class="site-brand-container">
+  <div class="site-nav-toggle">
+    <button type="button" class="toggle" aria-label="切换导航栏" aria-controls="site-nav" aria-expanded="false">
+      <span class="toggle-line"></span><span class="toggle-line"></span><span class="toggle-line"></span>
+    </button>
+  </div>
+  <div class="site-meta">
+    
+    <a href="/" class="brand" rel="start" aria-label="衣舞晨风（jiankunking）">
+      <i class="logo-line" aria-hidden="true"></i>
+      <p class="site-title">
+        <span class="site-title-name">衣舞晨风</span>
+        <span class="site-title-handle">jiankunking</span>
+      </p>
+      <i class="logo-line" aria-hidden="true"></i>
+    </a>
+    <p class="site-subtitle" itemprop="description">AI 网关与后端稳定性实践</p>
+    
+  </div>
+  <div class="site-nav-right">
+    
+    <button type="button" class="toggle popup-trigger" aria-label="搜索" aria-haspopup="dialog" aria-controls="site-search">
+      <i class="fa fa-search fa-fw fa-lg" aria-hidden="true"></i>
+    </button>
+    
+    <a href="/atom.xml" class="toggle site-nav-subscribe" aria-label="RSS 订阅" aria-haspopup="dialog" aria-controls="site-subscribe" data-subscribe-trigger>
+      <i class="fa fa-rss fa-fw fa-lg" aria-hidden="true"></i>
+    </a>
+  </div>
+</div>
+
+
+
+
+<nav class="site-nav" id="site-nav">
+  <ul class="main-menu menu">
+    <li class="menu-item menu-item-首页"><a href="/" rel="section"><i class="fa-solid fa-home fa-fw"></i>首页</a></li>
+    <li class="menu-item menu-item-专题"><a href="/topics/" rel="section"><i class="fa-solid fa-compass fa-fw"></i>专题</a></li>
+    <li class="menu-item menu-item-归档"><a href="/archives/" rel="section"><i class="fa-solid fa-box-archive fa-fw"></i>归档</a></li>
+    <li class="menu-item menu-item-读书"><a href="/books/" rel="section"><i class="fa-solid fa-book-open fa-fw"></i>读书</a></li>
+    <li class="menu-item menu-item-英文"><a href="/en/" rel="section"><i class="fa-solid fa-language fa-fw"></i>英文</a></li>
+    <li class="menu-item menu-item-友链"><a href="/links/" rel="section"><i class="fa-solid fa-link fa-fw"></i>友链</a></li>
+    <li class="menu-item menu-item-关于"><a href="/about/" rel="section"><i class="fa-solid fa-user fa-fw"></i>关于</a></li>
+    <li class="menu-item menu-item-分类"><a href="/categories/" rel="section"><i class="fa-solid fa-folder fa-fw"></i>分类</a></li>
+    <li class="menu-item menu-item-标签"><a href="/tags/" rel="section"><i class="fa-solid fa-tags fa-fw"></i>标签</a></li>
+    
+    
+      <li class="menu-item menu-item-search">
+        <button type="button" class="popup-trigger" aria-haspopup="dialog" aria-controls="site-search"><i class="fa fa-search fa-fw" aria-hidden="true"></i>搜索
+        </button>
+      </li>
+    
+  </ul>
+</nav>
+
+
+
+
+
+</header>
+        
+  
+  <aside class="sidebar">
+
+    <div class="sidebar-inner sidebar-nav-active sidebar-toc-active">
+      <ul class="sidebar-nav">
+        <li class="sidebar-nav-toc">
+          文章目录
+        </li>
+        <li class="sidebar-nav-overview">
+          站点概览
+        </li>
+      </ul>
+
+      <div class="sidebar-panel-container">
+        <!--noindex-->
+        <div class="post-toc-wrap sidebar-panel">
+            <div class="post-toc animated"><ol class="nav"><li class="nav-item nav-level-2"><a class="nav-link" href="#%E4%B8%80%E3%80%81%E7%8E%B0%E8%B1%A1%EF%BC%9A%E6%9B%B2%E7%BA%BF%E4%BB%8E-%E5%8D%95%E8%B0%83%E4%B8%8B%E9%99%8D-%E5%8F%98%E6%88%90-%E9%94%AF%E9%BD%BF"><span class="nav-number">1.</span> <span class="nav-text">一、现象：曲线从&quot;单调下降&quot;变成&quot;锯齿&quot;</span></a></li><li class="nav-item nav-level-2"><a class="nav-link" href="#%E4%BA%8C%E3%80%81%E8%BF%99%E5%9D%97%E5%85%B1%E4%BA%AB%E5%86%85%E5%AD%98%E9%87%8C%E5%AD%98%E4%BA%86%E4%BB%80%E4%B9%88"><span class="nav-number">2.</span> <span class="nav-text">二、这块共享内存里存了什么</span></a></li><li class="nav-item nav-level-2"><a class="nav-link" href="#%E4%B8%89%E3%80%81%E6%A0%B9%E5%9B%A0%EF%BC%9A%E4%B8%89%E4%B8%AA%E6%9C%BA%E5%88%B6%E5%8F%A0%E5%8A%A0"><span class="nav-number">3.</span> <span class="nav-text">三、根因：三个机制叠加</span></a><ol class="nav-child"><li class="nav-item nav-level-3"><a class="nav-link" href="#3-1-%E6%97%A7%E7%89%88-remove-expired-keys-%E5%8F%AA%E6%B8%85%E6%9C%AC%E5%9C%B0%E8%A1%A8%EF%BC%8C%E4%BB%8E%E4%B8%8D%E5%86%99%E5%85%B1%E4%BA%AB%E5%AD%97%E5%85%B8"><span class="nav-number">3.1.</span> <span class="nav-text">3.1 旧版 remove_expired_keys() 只清本地表，从不写共享字典</span></a></li><li class="nav-item nav-level-3"><a class="nav-link" href="#3-2-%E5%AD%97%E5%85%B8%E8%87%AA%E5%B8%A6%E7%9A%84%E8%A2%AB%E5%8A%A8%E8%BF%87%E6%9C%9F%E6%89%AB%E6%8F%8F%E8%A2%AB%E7%B4%A2%E5%BC%95%E6%A7%BD%E5%A0%B5%E6%AD%BB"><span class="nav-number">3.2.</span> <span class="nav-text">3.2 字典自带的被动过期扫描被索引槽堵死</span></a></li><li class="nav-item nav-level-3"><a class="nav-link" href="#3-3-%E7%B4%A2%E5%BC%95%E6%A7%BD%E5%8F%B7%E5%8D%95%E8%B0%83%E9%80%92%E5%A2%9E%E3%80%81%E6%B0%B8%E4%B8%8D%E5%A4%8D%E7%94%A8"><span class="nav-number">3.3.</span> <span class="nav-text">3.3 索引槽号单调递增、永不复用</span></a></li></ol></li><li class="nav-item nav-level-2"><a class="nav-link" href="#%E5%9B%9B%E3%80%81%E8%BF%9E%E9%94%81%E5%8F%8D%E5%BA%94%EF%BC%9A%E4%B8%BA%E4%BB%80%E4%B9%88%E4%BC%9A%E5%AF%BC%E8%87%B4-worker-CPU-%E6%89%93%E6%BB%A1"><span class="nav-number">4.</span> <span class="nav-text">四、连锁反应：为什么会导致 worker CPU 打满</span></a><ol class="nav-child"><li class="nav-item nav-level-3"><a class="nav-link" href="#4-1-%E9%80%9A%E4%BF%97%E7%89%88%EF%BC%9A%E5%81%9C%E8%BD%A6%E5%9C%BA%E7%B1%BB%E6%AF%94"><span class="nav-number">4.1.</span> <span class="nav-text">4.1 通俗版：停车场类比</span></a></li></ol></li><li class="nav-item nav-level-2"><a class="nav-link" href="#%E4%BA%94%E3%80%81%E5%9B%9B%E4%B8%AA%E5%B7%B2%E7%9F%A5%E9%97%AE%E9%A2%98%E4%B8%8E%E7%89%88%E6%9C%AC%E5%9B%9E%E9%80%80%E6%97%B6%E9%97%B4%E7%BA%BF"><span class="nav-number">5.</span> <span class="nav-text">五、四个已知问题与版本回退时间线</span></a></li><li class="nav-item nav-level-2"><a class="nav-link" href="#%E5%85%AD%E3%80%81%E4%BF%AE%E5%A4%8D%E6%96%B9%E6%A1%88"><span class="nav-number">6.</span> <span class="nav-text">六、修复方案</span></a><ol class="nav-child"><li class="nav-item nav-level-3"><a class="nav-link" href="#6-1-%E6%A0%B8%E5%BF%83%E4%BF%AE%E5%A4%8D%EF%BC%9A%E7%89%A9%E7%90%86%E5%9B%9E%E6%94%B6%EF%BC%88PR-18%EF%BC%8C1-0-0%EF%BC%89"><span class="nav-number">6.1.</span> <span class="nav-text">6.1 核心修复：物理回收（PR #18，1.0.0）</span></a></li><li class="nav-item nav-level-3"><a class="nav-link" href="#6-2-%E9%99%8D%E4%BD%8E%E5%9B%9E%E6%94%B6%E6%88%90%E6%9C%AC%E3%80%81%E9%81%BF%E5%85%8D%E5%86%8D%E5%BC%95%E5%85%A5-CPU-%E5%B3%B0%E5%80%BC%EF%BC%88PR-23%EF%BC%8C1-1-0%EF%BC%89"><span class="nav-number">6.2.</span> <span class="nav-text">6.2 降低回收成本、避免再引入 CPU 峰值（PR #23，1.1.0）</span></a></li><li class="nav-item nav-level-3"><a class="nav-link" href="#6-3-%E5%87%8F%E5%B0%91%E5%B9%BF%E6%92%AD%E4%B8%8E%E5%85%A8%E9%87%8F%E5%90%8C%E6%AD%A5%EF%BC%88PR-25%EF%BC%8C1-1-0%EF%BC%89"><span class="nav-number">6.3.</span> <span class="nav-text">6.3 减少广播与全量同步（PR #25，1.1.0）</span></a></li><li class="nav-item nav-level-3"><a class="nav-link" href="#6-4-%E5%85%B6%E4%BD%99%E9%9A%8F%E7%89%88%E6%9C%AC%E6%81%A2%E5%A4%8D%E7%9A%84%E4%BF%AE%E5%A4%8D"><span class="nav-number">6.4.</span> <span class="nav-text">6.4 其余随版本恢复的修复</span></a></li></ol></li><li class="nav-item nav-level-2"><a class="nav-link" href="#%E4%B8%83%E3%80%81%E5%A6%82%E4%BD%95%E9%AA%8C%E8%AF%81"><span class="nav-number">7.</span> <span class="nav-text">七、如何验证</span></a></li><li class="nav-item nav-level-2"><a class="nav-link" href="#%E5%85%AB%E3%80%81%E8%BF%90%E7%BB%B4%E5%BB%BA%E8%AE%AE%E4%B8%8E%E8%BE%B9%E7%95%8C"><span class="nav-number">8.</span> <span class="nav-text">八、运维建议与边界</span></a></li><li class="nav-item nav-level-2"><a class="nav-link" href="#%E4%B9%9D%E3%80%81%E5%8F%82%E8%80%83%E8%B5%84%E6%96%99"><span class="nav-number">9.</span> <span class="nav-text">九、参考资料</span></a></li><li class="nav-item nav-level-2"><a class="nav-link" href="#post-faq-title"><span class="nav-number">10.</span> <span class="nav-text">常见问题</span></a></li></ol></div>
+        </div>
+        <!--/noindex-->
+
+        <div class="site-overview-wrap sidebar-panel">
+          <div class="site-author animated" itemprop="author" itemscope itemtype="http://schema.org/Person">
+    <img class="site-author-image" itemprop="image" alt="衣舞晨风（jiankunking）"
+      src="/images/avatar/avatar-192.webp" decoding="async" width="96" height="96">
+  <p class="site-author-name" itemprop="name">衣舞晨风（jiankunking）</p>
+  <div class="site-description" itemprop="description">衣舞晨风（jiankunking）的工程实践博客，记录 AI 网关、APISIX / API7、Elasticsearch 和 Go 系统中的真实故障、架构取舍与性能优化，从问题现场出发，用源码、实验和监控支撑排查过程。</div>
+</div>
+<div class="site-state-wrap animated">
+  <nav class="site-state">
+      <div class="site-state-item site-state-posts">
+        <a href="/archives/">
+          <span class="site-state-item-count">180</span>
+          <span class="site-state-item-name">日志</span>
+        </a>
+      </div>
+      <div class="site-state-item site-state-categories">
+          <a href="/categories/">
+        <span class="site-state-item-count">32</span>
+        <span class="site-state-item-name">分类</span></a>
+      </div>
+      <div class="site-state-item site-state-tags">
+          <a href="/tags/">
+        <span class="site-state-item-count">86</span>
+        <span class="site-state-item-name">标签</span></a>
+      </div>
+  </nav>
+</div>
+  <div class="links-of-author animated">
+      <span class="links-of-author-item">
+        <a href="https://github.com/jiankunking" title="GitHub → https:&#x2F;&#x2F;github.com&#x2F;jiankunking" rel="noopener me" target="_blank"><i class="fab fa-github fa-fw"></i>GitHub</a>
+      </span>
+      <span class="links-of-author-item">
+        <a href="https://blog.csdn.net/jiankunking" title="CSDN → https:&#x2F;&#x2F;blog.csdn.net&#x2F;jiankunking" rel="noopener me" target="_blank"><i class="fab fa-stack-overflow fa-fw"></i>CSDN</a>
+      </span>
+  </div>
+
+        </div>
+      </div>
+    </div>
+
+    
+    <div class="sidebar-inner sidebar-blogroll">
+      <div class="links-of-blogroll animated">
+        <div class="links-of-blogroll-title"><i class="fa fa-link fa-fw"></i>
+          链接
+        </div>
+        <ul class="links-of-blogroll-list">
+            <li class="links-of-blogroll-item">
+              <a href="https://blog.csdn.net/jiankunking" title="https:&#x2F;&#x2F;blog.csdn.net&#x2F;jiankunking" rel="noopener" target="_blank">CSDN博客</a>
+            </li>
+        </ul>
+      </div>
+    </div>
+  </aside>
+
+
+    </div>
+
+    <div class="main-inner post posts-expand">
+
+
+  
+
+
+<div class="post-block">
+  
+  
+
+  <article itemscope itemtype="http://schema.org/Article" class="post-content" lang="zh-CN">
+    
+
+    
+    
+    <link itemprop="mainEntityOfPage" href="https://jiankunking.com/api7-prometheus-shared-dict-expired-space-not-reclaimed.html">
+    
+      <span hidden itemprop="author" itemscope itemtype="https://schema.org/Person">
+        <meta itemprop="image" content="/images/avatar/avatar-192.webp">
+        <meta itemprop="name" content="衣舞晨风（jiankunking）">
+      </span>
+    
+
+    <span hidden itemprop="publisher" itemscope itemtype="http://schema.org/Organization">
+      <meta itemprop="name" content="衣舞晨风（jiankunking）">
+      <meta itemprop="description" content="衣舞晨风（jiankunking）的工程实践博客，记录 AI 网关、APISIX / API7、Elasticsearch 和 Go 系统中的真实故障、架构取舍与性能优化，从问题现场出发，用源码、实验和监控支撑排查过程。">
+    </span>
+
+    <span hidden itemprop="post" itemscope itemtype="http://schema.org/CreativeWork">
+      <meta itemprop="name" content="free_space 只降不升：API7 网关 Prometheus 共享内存不回收分析 | 衣舞晨风（jiankunking）">
+      <meta itemprop="description" content="API7 Gateway 3.9.19-patch.4 的 apisix_shared_dict_free_space_bytes 为何只降不升？从过期指标未回收、key_count 被淘汰追到 worker 死循环，对比指标库升级到 1.3.0 前后的内存曲线。">
+    </span>
+      <header class="post-header">
+        <h1 class="post-title" itemprop="name headline">
+          free_space 只降不升：API7 网关 Prometheus 共享内存不回收分析
+        </h1>
+
+        <div class="post-meta-container">
+          <div class="post-meta">
+    <span class="post-meta-item">
+      <span class="post-meta-item-icon">
+        <i class="far fa-calendar"></i>
+      </span>
+      <span class="post-meta-item-text">发表于</span>
+
+      <time title="创建时间：2026-12-30 11:00:00" itemprop="dateCreated datePublished" datetime="2026-12-30T11:00:00+08:00">2026-12-30</time>
+    </span>
+    <span class="post-meta-item">
+      <span class="post-meta-item-icon">
+        <i class="far fa-folder"></i>
+      </span>
+      <span class="post-meta-item-text">分类于</span>
+        <span itemprop="about" itemscope itemtype="http://schema.org/Thing">
+          <a href="/categories/debugging/" itemprop="url" rel="index"><span itemprop="name">Debugging</span></a>
+        </span>
+    </span>
+
+  
+    <span class="post-meta-item" title="阅读次数" id="busuanzi_container_page_pv">
+      <span class="post-meta-item-icon">
+        <i class="fa-solid fa-eye"></i>
+      </span>
+      <span class="post-meta-item-text">阅读次数：</span>
+      <span id="busuanzi_value_page_pv"></span>
+    </span>
+    
+    
+  
+  
+  
+    
+    
+  
+  <span class="post-meta-item post-content-type post-content-type--original" title="原创">
+    <span class="post-meta-item-icon"><i class="fa-regular fa-pen-to-square" aria-hidden="true"></i></span>
+    <span>原创</span>
+  </span>
+
+
+    <span class="post-meta-break"></span>
+    <span class="post-meta-item" title="本文字数">
+      <span class="post-meta-item-icon">
+        <i class="far fa-file-lines"></i>
+      </span>
+      <span class="post-meta-item-text">本文字数：</span>
+      <span>9k</span>
+    </span>
+    <span class="post-meta-item" title="阅读时长">
+      <span class="post-meta-item-icon">
+        <i class="far fa-clock"></i>
+      </span>
+      <span class="post-meta-item-text">阅读时长 &asymp;</span>
+      <span>8 分钟（不含代码块）</span>
+    </span>
+</div>
+
+            <div class="post-description">API7 Gateway 3.9.19-patch.4 的 apisix_shared_dict_free_space_bytes 为何只降不升？从过期指标未回收、key_count 被淘汰追到 worker 死循环，对比指标库升级到 1.3.0 前后的内存曲线。</div>
+        </div>
+      </header>
+
+    
+    
+    
+    <div class="post-body" itemprop="articleBody">
+
+<p><code>apisix_shared_dict_free_space_bytes{name=&quot;prometheus-metrics-advanced&quot;}</code> 一路下降、流量低谷也不回升，多数人第一反应是<strong>进程堆泄漏</strong>。其实它是<strong>共享字典的空间回收失效</strong>：过期条目早已读作 <code>not found</code>，slab 页却从未归还——根因是 3.9.19-patch.4 把 Prometheus 底层指标库回退到了 3.9.14 使用的 <code>nginx-lua-prometheus-api7 0.20250302</code>，旧版对过期条目只做逻辑删除、从不物理回收。升级到 1.3.0 后曲线恢复成正常的锯齿形。</p>
+<span id="more"></span>
+<blockquote>
+<p><strong>结论摘要</strong></p>
+<ul>
+<li><strong>现象</strong>：<code>free_space</code> 从约 500M 单调下滑到约 230M，凌晨低流量也无回弹；升级后变为每 3600 秒回弹一次的锯齿。</li>
+<li><strong>根因</strong>：旧版 <code>remove_expired_keys()</code> 只摘掉 worker 本地索引，不发任何共享字典写操作；字典自带的被动过期扫描又被 LRU 尾部长期无人访问的索引槽堵死，过期条目因此永远占着 slab 页。</li>
+<li><strong>放大</strong>：索引槽号 <code>key_count</code> 只增不减，新标签组合不断占新槽，空间只进不出。</li>
+<li><strong>连锁</strong>：字典写满后 <code>key_count</code> 落后于已占用槽位（最坏是被 LRU 淘汰、读作 0），<code>sync()</code> 便指向早已被占用的 1 号槽，<code>KeyIndex:add()</code> 在该槽位上 <code>while true</code> 空转，单 worker CPU 100% 且停流量不恢复。</li>
+<li><strong>版本线</strong>：3.9.16～3.9.18 逐版修复了四个问题，当前交付版本因 CPU 峰值整库回退，问题全部回归；1.3.0 一次性恢复并修掉 CPU 峰值本身。</li>
+</ul>
+</blockquote>
+<h2 id="一、现象：曲线从-单调下降-变成-锯齿">一、现象：曲线从&quot;单调下降&quot;变成&quot;锯齿&quot;</h2>
+<p><img src="/images/api7-prometheus-shared-dict-expired-space-not-reclaimed/free-space-reclaim-before-after.jpeg" alt="升级前后 free_space 曲线对比：左侧单调下降，右侧周期性回弹，蓝色虚线为升级点" loading="lazy" decoding="async" width="3828" height="982"></p>
+<p>左半段是旧库阶段：<code>free_space</code> 阶梯式下滑，<strong>只降不升</strong>，凌晨低流量时段也没有任何回弹；右半段是升级到 1.3.0 之后：流量期下降，每个清理周期整体回弹一截，稳定在健康水位。</p>
+<p>图中的蓝色虚线标出升级点：断档是升级重启窗口，共享字典随进程重建，所以新库曲线从满值重新开始；断档前后那几段短曲线是切换期间仍在上报的序列。</p>
+<p>锯齿的低谷是两次清理之间已过期但尚未回收的条目，属正常现象。<strong>判断修复是否生效的标准，是曲线从&quot;单调下降&quot;变成&quot;周期性回弹&quot;，而不是变平。</strong></p>
+<h2 id="二、这块共享内存里存了什么">二、这块共享内存里存了什么</h2>
+<p>APISIX 把所有指标写进一个容量固定的 <code>lua_shared_dict</code>。开源版名为 <code>prometheus-metrics</code>（<a target="_blank" rel="noopener" href="https://github.com/apache/apisix/blob/master/apisix/cli/ngx_tpl.lua#L69"><code>apisix/cli/ngx_tpl.lua:69</code></a>），企业版（本文环境）为 <code>prometheus-metrics-advanced</code>。字典本身也是监控对象：<a target="_blank" rel="noopener" href="https://github.com/apache/apisix/blob/master/apisix/plugins/prometheus/exporter.lua#L1194"><code>apisix/plugins/prometheus/exporter.lua</code></a> 遍历 <code>ngx.shared</code> 中的每个字典，产出 <code>apisix_shared_dict_capacity_bytes</code> 和 <code>apisix_shared_dict_free_space_bytes</code>——本文的曲线就是后者。</p>
+<p>字典内同时存在三类 key：</p>
+<table>
+<thead>
+<tr>
+<th>类别</th>
+<th>例子</th>
+<th>作用</th>
+<th>有无 TTL</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>指标值</td>
+<td><code>apisix_http_status{...}</code><br>histogram 的 <code>_count</code> / <code>_sum</code> / <code>_bucket</code></td>
+<td>存数值（key 就是完整序列名）</td>
+<td>配了 <code>expire</code> 才有</td>
+</tr>
+<tr>
+<td>索引槽（&quot;登记目录&quot;）</td>
+<td><code>__ngx_prom__key_1</code> … <code>__ngx_prom__key_N</code></td>
+<td>存<strong>同一条</strong>序列名，供抓取时枚举</td>
+<td>随指标一起带 TTL</td>
+</tr>
+<tr>
+<td>永不过期的常驻项</td>
+<td><code>__ngx_prom__key_count</code><br><code>__ngx_prom__delete_count</code><br>错误指标 <code>nginx_metric_errors_total</code><br>未配 <code>expire</code> 的指标</td>
+<td>记账：槽位数、删除数、错误数</td>
+<td>永不过期</td>
+</tr>
+</tbody>
+</table>
+<blockquote>
+<p>注：指标值和索引槽是成对的——索引槽里存的序列名，就是指标值的 key，一个当目录、一个存数据，同生共死。</p>
+</blockquote>
+<p><code>expire</code> 生效时，TTL 由两处写入：counter 在 <code>sync()</code> 时执行 <code>dict:expire(k, self.exptime)</code>，gauge 在 <code>set</code> 时带 <code>exptime</code>。</p>
+<p>这些 key 不是&quot;存成结构体&quot;，而是<strong>把 label 拼成一个字符串当 key</strong>。以 <code>apisix_http_status{code=&quot;200&quot;,route=&quot;/a&quot;}</code> 为例，记录一条数据会同时落在三处：</p>
+<ol>
+<li><strong>worker 本地查找表（lookup）</strong>（进程内存，不占共享字典）：按 label 值逐层嵌套的 Lua table，叶子存拼好的完整序列名，用来秒判&quot;这个组合登记过没有&quot;。它有容量上限 <code>lookup_max_size</code>（默认 1000），超限整体清空重建——第五节&quot;指标过期后不再导出&quot;就出在这里：字典里的条目过期被清后，本地叶子还在，缓存命中便跳过重新登记，序列名再也没人写回索引。</li>
+<li><strong>共享字典·指标值</strong>：完整序列名本身就是 dict key，值是数值。label 组合每变一次，就是一个新字符串、一个新 key。</li>
+<li><strong>共享字典·索引槽</strong>：<code>__ngx_prom__key_N</code> 存同一个序列名，<code>key_count</code> 记总数；抓取时 <code>metric_data()</code> 先遍历索引、再回字典取值。所以索引槽和指标值必须同生共死，只删一边都会留下孤儿。</li>
+</ol>
+<p><img src="/images/api7-prometheus-shared-dict-expired-space-not-reclaimed/label-three-places.png" alt="一条 label 组合的三处落点：worker 本地查找表、共享字典指标值 key、共享字典索引槽 key，虚线框区分进程内存与共享字典" loading="lazy" decoding="async" width="2160" height="1240"></p>
+<p>由此得到字典的消耗公式：<strong>每条时间序列 ≈ 2 个 dict key</strong>（1 个指标值 + 1 个索引槽），序列数等于实际出现过的 label 组合数，由标签基数（路由 × 状态码 × 上游节点…）决定，label 值本身还会加长 key 字符串。histogram 更费：一条序列要拆成 <code>_count</code>、<code>_sum</code> 和每个 <code>_bucket</code> 各占一对 key——所以减少标签组合数，就是直接给字典腾地方。</p>
+<p>这套<strong>不回收</strong>只在配了 <code>plugin_attr.prometheus.metrics.*.expire &gt; 0</code> 时才会出现（见第三节）；<strong>死循环</strong>却不同——它卡在登记环节：新 label 组合永远占新槽，字典迟早被填满，<code>add()</code> 就在已占用的槽位上原地空转。这条链不经过过期逻辑，没配 <code>expire</code> 也照样会发生（见第四节）。排障时别因为没开 <code>expire</code> 就直接排除。</p>
+<h2 id="三、根因：三个机制叠加">三、根因：三个机制叠加</h2>
+<h3 id="3-1-旧版-remove-expired-keys-只清本地表，从不写共享字典">3.1 旧版 remove_expired_keys() 只清本地表，从不写共享字典</h3>
+<p><code>0.20250302</code> 的 <a target="_blank" rel="noopener" href="https://github.com/api7/nginx-lua-prometheus/blob/0.20250302/prometheus_keys.lua"><code>prometheus_keys.lua</code></a>：</p>
+<figure class="highlight lua"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br><span class="line">8</span><br><span class="line">9</span><br><span class="line">10</span><br><span class="line">11</span><br><span class="line">12</span><br></pre></td><td class="code"><pre><span class="line"><span class="function"><span class="keyword">function</span> <span class="title">KeyIndex:remove_expired_keys</span><span class="params">()</span></span></span><br><span class="line">  <span class="keyword">for</span> i, _ <span class="keyword">in</span> <span class="built_in">pairs</span>(<span class="built_in">self</span>.expire_keys) <span class="keyword">do</span></span><br><span class="line">    <span class="keyword">local</span> ttl, err = <span class="built_in">self</span>.dict:ttl(<span class="built_in">self</span>.key_prefix .. i)</span><br><span class="line">    <span class="keyword">if</span> <span class="keyword">not</span> (ttl <span class="keyword">and</span> ttl &gt;= <span class="number">0</span> <span class="keyword">or</span> err <span class="keyword">and</span> err ~= <span class="string">&quot;not found&quot;</span>) <span class="keyword">then</span></span><br><span class="line">      <span class="keyword">if</span> <span class="built_in">self</span>.keys[i] <span class="keyword">then</span></span><br><span class="line">        <span class="built_in">self</span>.index[<span class="built_in">self</span>.keys[i]] = <span class="literal">nil</span>   <span class="comment">-- 只删本地索引</span></span><br><span class="line">        <span class="built_in">self</span>.keys[i] = <span class="literal">nil</span></span><br><span class="line">      <span class="keyword">end</span></span><br><span class="line">      <span class="built_in">self</span>.expire_keys[i] = <span class="literal">nil</span></span><br><span class="line">    <span class="keyword">end</span></span><br><span class="line">  <span class="keyword">end</span></span><br><span class="line"><span class="keyword">end</span>        <span class="comment">-- 全程没有任何 dict:set / delete / flush_expired</span></span><br></pre></td></tr></table></figure>
+<p>它按 <code>remove_expired_keys_interval</code> 周期执行（APISIX 默认传 3600 秒），但只摘掉 worker 内存里的 <code>keys</code> / <code>index</code> / <code>expire_keys</code> 引用，共享字典里的 slab 页（nginx 按固定大小的页给字典分配空间）原封不动。修复 <a target="_blank" rel="noopener" href="https://github.com/api7/nginx-lua-prometheus/pull/18">PR #18</a> 的注释把这点写得很直白：</p>
+<blockquote>
+<p>The loop above only drops worker-local references. The expired shared-dict entries themselves … are only <em>logically</em> dead: every dict API treats them as missing, but <strong>their slab pages stay allocated</strong>.</p>
+</blockquote>
+<h3 id="3-2-字典自带的被动过期扫描被索引槽堵死">3.2 字典自带的被动过期扫描被索引槽堵死</h3>
+<p><code>ngx.shared.DICT</code> 会顺带做一次过期回收，而且<strong>读 <code>get</code> 也会触发</strong>——lua-resty-core 的 <code>get</code> 走 FFI 实现，查找前先执行一次 <code>shdict_expire(ctx, 1)</code>，不只写操作才扫——扫描<strong>从 LRU 尾部（最久未被访问的那一端）开始、每次最多释放 2 个节点、遇到第一个未过期条目就停止</strong>。上游 <a target="_blank" rel="noopener" href="https://github.com/api7/nginx-lua-prometheus/pull/18">PR #18</a> 把它称作 per-write 扫描，读路径其实同样会扫，但&quot;撞到未过期就停&quot;这个关键约束没变：</p>
+<blockquote>
+<p>the passive per-write expiry scan cannot reclaim them either, because <strong>it stops at the first non-expired entry at the LRU tail</strong>, and a permanent entry inevitably ends up sitting there.</p>
+</blockquote>
+<p>被堵的原理很直接：扫描从 LRU 尾部开始，遇到第一个<strong>没过期</strong>的条目就停。而 <code>expires == 0</code>（永不过期）的条目永远「没过期」——它一旦躺到尾部，扫描每次撞上都直接返回，后面积压再多过期条目也轮不到。</p>
+<p>谁会躺到尾部？<strong>索引槽 <code>__ngx_prom__key_N</code></strong>。抓取时 <code>metric_data()</code> 读的是 worker 本地的 <code>keys</code> 副本，不碰字典里的索引槽；索引槽只在注册新 key 或有删除时才被 <code>sync_range()</code> 读一次。长期无人访问，LRU 就把它们一路压到尾部——没配 <code>expire</code> 的那批永不过期，躺下就是永久路障。</p>
+<p>那 <code>key_count</code>、<code>delete_count</code> 和各指标的<strong>值 key</strong> 也永不过期，为什么不堵路？它们每次抓取（每 15 秒）都会被 <code>sync()</code> / <code>metric_data()</code> 读到，长期守在 LRU 头部，沉不下去。</p>
+<p>于是过期条目对所有 dict API 都读作 <code>not found</code>，空间却永不归还，这正是上游 <a target="_blank" rel="noopener" href="https://github.com/apache/apisix/issues/13658">apache/apisix issue #13658</a> 报告的现象。</p>
+<p><img src="/images/api7-prometheus-shared-dict-expired-space-not-reclaimed/shdict-cleanup-paths.png" alt="lua-nginx-module 的两条清理路径：上方是共享字典的 LRU 队列，头部是每 15 秒被读的热键、尾部是永不过期的索引槽路障；下方左路是被动过期扫描——最多释放两个过期节点、撞到路障即停，右路是字典写满时的强制淘汰——从尾部无条件踢掉一个节点、最多重试三十轮，若踢掉的是 key_count，sync() 便读作 0" loading="lazy" decoding="async" width="2320" height="1408"></p>
+<h3 id="3-3-索引槽号单调递增、永不复用">3.3 索引槽号单调递增、永不复用</h3>
+<p><code>KeyIndex:add()</code> 每次都取 <code>N = key_count + 1</code> 写新槽，<code>key_count</code> 只增不减。因此<strong>每出现一个新标签组合（新路由、新调用方、新状态码、新后端节点）就永久多占一个槽</strong>，哪怕上一批早已过期。字典只进不出，<code>free_space</code> 呈阶梯式下降。</p>
+<h2 id="四、连锁反应：为什么会导致-worker-CPU-打满">四、连锁反应：为什么会导致 worker CPU 打满</h2>
+<p>字典写满后，<code>sync()</code> 读到的 <code>key_count</code> 落后于实际已占用的槽位——读数小于实际最高占用槽，它推出的 <code>N + 1</code> 已经有主——循环就失去了推进依据。落后有很多种来路，最直接的一种是它被 LRU 淘汰——<code>dict:get</code> 返回 <code>nil</code>，<code>or 0</code> 兜底成 0——于是下一个要写的成了 1 号槽，而 1 号槽仍被旧记录占着，<code>dict:add</code> 返回 <code>exists</code>，旧代码在 <code>while true</code> 里原地重试：</p>
+<figure class="highlight lua"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br><span class="line">8</span><br><span class="line">9</span><br><span class="line">10</span><br><span class="line">11</span><br></pre></td><td class="code"><pre><span class="line"><span class="keyword">while</span> <span class="literal">true</span> <span class="keyword">do</span></span><br><span class="line">  <span class="keyword">local</span> N = <span class="built_in">self</span>:sync()          <span class="comment">-- 读 key_count；计数器丢失时返回 0</span></span><br><span class="line">  N = N + <span class="number">1</span>                      <span class="comment">-- 尝试写槽位 1</span></span><br><span class="line">  <span class="keyword">local</span> ok, err = <span class="built_in">self</span>.dict:add(<span class="built_in">self</span>.key_prefix .. N, key, exptime)</span><br><span class="line">  <span class="keyword">if</span> ok <span class="keyword">then</span></span><br><span class="line">    <span class="keyword">break</span>                        <span class="comment">-- 只有写入成功才退出</span></span><br><span class="line">  <span class="keyword">elseif</span> err ~= <span class="string">&quot;exists&quot;</span> <span class="keyword">then</span></span><br><span class="line">    <span class="keyword">return</span> <span class="string">&quot;Unexpected error...&quot;</span></span><br><span class="line">  <span class="keyword">end</span></span><br><span class="line">  <span class="comment">-- err == &quot;exists&quot;：什么都不改，回到循环顶部</span></span><br><span class="line"><span class="keyword">end</span></span><br></pre></td></tr></table></figure>
+<p>上游对&quot;落后&quot;的成因有明确结论：<a target="_blank" rel="noopener" href="https://github.com/apache/apisix/issues/12275">apache/apisix issue #12275</a> 的现场分析和 <a target="_blank" rel="noopener" href="https://github.com/api7/nginx-lua-prometheus/pull/16">PR #16</a> 都指出，字典写满时 lua-nginx-module 会强制淘汰 LRU 尾部节点，而 <code>key_count</code>&quot;只在注册新指标时才被刷新，稳态流量下会一路沉到尾部&quot;。<strong>不过按 APISIX 的实际访问模式，这个窗口比上游描述的更窄</strong>：<code>metric_data()</code> 每 15 秒跑一次，<code>list()</code> 第一行就是 <code>sync()</code>，而 <code>sync()</code> 开头两次 <code>dict:get</code> 里就有 <code>key_count</code>，<code>get</code> 命中还会把节点挪到 LRU 头部。所以它在 APISIX 里绝大多数时间是热的——这也和该故障&quot;运行数小时才出现、38 个实例只中 2 个&quot;的偶发特征对得上；真正长期无人访问的其实是索引槽 <code>__ngx_prom__key_N</code>。</p>
+<p>好在<strong>修复并不依赖成因</strong>：PR #16 只要看到 <code>add()</code> 反复撞 <code>exists</code>，就把计数推过被占用的槽位、让本地索引接管占用者，另用 <code>MAX_KEY_COUNT_REPAIRS = 1000</code> 限制单次修复开销。计数器若在修复中被推到 1 后又由某次 <code>incr</code> 重建，则卡在 2 号槽，机理相同。</p>
+<p><img src="/images/api7-prometheus-shared-dict-expired-space-not-reclaimed/key-count-eviction-loop-animation.gif" alt="不回收导致 CPU 打满的五阶段机理动画（机理示意）" loading="lazy" decoding="async" width="1210" height="814"></p>
+<p>（机理示意，非真实监控数据。）动画分五步：</p>
+<ol>
+<li><strong>正常注册新指标</strong>：看一眼计数器，写进下一个空槽；</li>
+<li><strong>过期条目不回收</strong>：字典被写满，没有空槽可用；</li>
+<li><strong>计数器丢失或落后</strong>：字典写满时强制淘汰 LRU 尾部节点，<code>key_count</code> 一旦被淘汰，就落后于已占用的槽位；</li>
+<li><strong>读作 0</strong>：计数器丢失后 <code>sync()</code> 返回 0，下一个要写的是 1 号槽——那里还停着旧记录；</li>
+<li><strong>原地死循环</strong>：<code>add()</code> 每次都返回 <code>exists</code>，<code>while true</code> 不退出，该 worker CPU 100%，分到它的请求全部堆积超时（其他 worker 正常，所以表现为&quot;部分请求变慢&quot;）。</li>
+</ol>
+<p>CPU 打满不是&quot;内存不够&quot;直接造成的，中间隔着一条明确的链条：<strong>不回收 → 字典写满 → <code>key_count</code> 落后于已占用槽位 → <code>sync()</code> 指向已被占用的 1 号槽 → <code>add()</code> 槽位冲突死循环</strong>。</p>
+<p>三个容易问到的点：</p>
+<ul>
+<li><strong>为什么是 CPU 100%</strong>：这段循环没有 <code>ngx.sleep</code>、没有退出条件，是一段不让出的纯 Lua 忙循环。OpenResty worker 是单线程事件循环，被独占后该 worker 分到的所有连接全部停摆；每次迭代还都要抢共享字典锁，其他 worker 的指标读写也会被拖慢。</li>
+<li><strong>为什么停流量也不恢复</strong>：错误状态写在共享字典里，循环卡在某次请求的 <code>log_by_lua</code> 中，不会因为没有新请求而结束；重启 worker 后只要计数器仍读作 0、1 号槽仍被占，下一个新指标一注册就再次触发。</li>
+<li><strong>为什么字典别处还有空闲也救不了</strong>：卡的是槽位冲突，<code>dict:add(&quot;key_1&quot;, ...)</code> 永远返回 <code>exists</code>，跟还有没有空闲空间无关。</li>
+</ul>
+<h3 id="4-1-通俗版：停车场类比">4.1 通俗版：停车场类比</h3>
+<p><img src="/images/api7-prometheus-shared-dict-expired-space-not-reclaimed/parking-lot-key-count-loop-steps.png" alt="停车场类比五步图：从正常停车到 key_count 丢失读作 0 引发死循环" loading="lazy" decoding="async" width="1650" height="1155"></p>
+<table>
+<thead>
+<tr>
+<th>停车场</th>
+<th>真实系统</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>固定车位数的停车场</td>
+<td>共享字典 <code>prometheus-metrics-advanced</code>（容量固定）</td>
+</tr>
+<tr>
+<td>车位</td>
+<td>索引槽 <code>__ngx_prom__key_1 … key_N</code></td>
+</tr>
+<tr>
+<td>&quot;下一个空车位是几号&quot;的告示牌</td>
+<td>计数器 <code>__ngx_prom__key_count</code></td>
+</tr>
+<tr>
+<td>车</td>
+<td>一个指标时间序列（路由+状态码等组合）</td>
+</tr>
+<tr>
+<td>僵尸车</td>
+<td>过期但从未物理释放的条目（= 泄漏）</td>
+</tr>
+</tbody>
+</table>
+<p>拆开看是四步：僵尸车占满车位，告示牌上的数字因此丢了；下一次读告示牌得到 0，新车于是还是被派去 1 号；1 号停着僵尸车，<code>add()</code> 返回 <code>exists</code>；回到循环顶部再读一次，牌上仍然是 0——永远停不进去。</p>
+<p>解法是定期拖走僵尸车 <code>flush_expired()</code>。</p>
+<h2 id="五、四个已知问题与版本回退时间线">五、四个已知问题与版本回退时间线</h2>
+<p>厂商的已知问题说明列出了四个问题与各自的标准修复版本，下表再把它们和上游指标库的 release 对应起来（<code>PR #16</code> 指向指标库仓库 <a target="_blank" rel="noopener" href="https://github.com/api7/nginx-lua-prometheus">api7/nginx-lua-prometheus</a> 的对应 PR，后面的短哈希是合并后的 commit，可直接在仓库里定位到代码变更）：</p>
+<table>
+<thead>
+<tr>
+<th>交付版本</th>
+<th>指标库版本</th>
+<th>状态</th>
+<th>对应问题与修复</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>3.9.14</td>
+<td><code>0.20250302</code></td>
+<td>含全部 4 个问题</td>
+<td>—</td>
+</tr>
+<tr>
+<td>3.9.16</td>
+<td><code>0.20260623</code></td>
+<td>修复 2 个</td>
+<td>指标重复导出、指标过期后不再导出；该 release 只含 <a target="_blank" rel="noopener" href="https://github.com/api7/nginx-lua-prometheus/pull/14">PR #14</a> <a target="_blank" rel="noopener" href="https://github.com/api7/nginx-lua-prometheus/commit/845084f"><code>845084f</code></a>（消除重复导出）</td>
+</tr>
+<tr>
+<td>3.9.17</td>
+<td><code>0.20260716</code></td>
+<td>修复 1 个</td>
+<td>索引死循环——<a target="_blank" rel="noopener" href="https://github.com/api7/nginx-lua-prometheus/pull/16">PR #16</a> <a target="_blank" rel="noopener" href="https://github.com/api7/nginx-lua-prometheus/commit/f8d6e9f"><code>f8d6e9f</code></a>，<code>MAX_KEY_COUNT_REPAIRS=1000</code> 限制单次修复开销</td>
+</tr>
+<tr>
+<td>3.9.18</td>
+<td><code>1.0.0</code></td>
+<td>修复 1 个</td>
+<td>过期条目不回收（本文主题）——<a target="_blank" rel="noopener" href="https://github.com/api7/nginx-lua-prometheus/pull/18">PR #18</a> <a target="_blank" rel="noopener" href="https://github.com/api7/nginx-lua-prometheus/commit/5f68f6c"><code>5f68f6c</code></a>，<code>remove_expired_keys()</code> 末尾加 <code>self.dict:flush_expired()</code></td>
+</tr>
+<tr>
+<td>3.9.19 系列中使用 <code>1.0.0</code> 的构建（不含本文的 patch.4）</td>
+<td><code>1.0.0</code></td>
+<td>设置 expire 后出现 CPU 峰值</td>
+<td>过期指标重新登记可能通过全局 <code>delete_count</code> 触发其他 worker 的全量扫描，见 <a target="_blank" rel="noopener" href="https://github.com/apache/apisix/issues/13961">apache/apisix issue #13961</a></td>
+</tr>
+<tr>
+<td>3.9.19-patch.4（本文环境）</td>
+<td>回退到 <code>0.20250302</code></td>
+<td>4 个修复全部丢失</td>
+<td>为规避 CPU 峰值整库回退，同时带回 3.9.16～3.9.18 的全部问题：重复导出、过期后不再导出、死循环、空间不回收，四项都&quot;仍存在&quot;</td>
+</tr>
+<tr>
+<td>本文验证的版本</td>
+<td><code>1.3.0</code></td>
+<td>全部恢复</td>
+<td><a target="_blank" rel="noopener" href="https://github.com/api7/nginx-lua-prometheus/pull/14">PR #14</a>/<a target="_blank" rel="noopener" href="https://github.com/api7/nginx-lua-prometheus/pull/16">PR #16</a>/<a target="_blank" rel="noopener" href="https://github.com/api7/nginx-lua-prometheus/pull/18">PR #18</a> 回归，CPU 峰值由 <a target="_blank" rel="noopener" href="https://github.com/api7/nginx-lua-prometheus/pull/23">PR #23</a>/<a target="_blank" rel="noopener" href="https://github.com/api7/nginx-lua-prometheus/pull/25">PR #25</a>/<a target="_blank" rel="noopener" href="https://github.com/api7/nginx-lua-prometheus/pull/28">PR #28</a> 修掉</td>
+</tr>
+</tbody>
+</table>
+<blockquote>
+<p><strong>口径说明</strong>：厂商的已知问题说明只标注了&quot;标准修复版本 3.9.16 / 3.9.17 / 3.9.18&quot;和&quot;当前交付版本恢复为 3.9.14 使用的版本&quot;。表中的<strong>指标库版本号是按上游 release 顺序与 APISIX CHANGELOG（<a target="_blank" rel="noopener" href="https://github.com/apache/apisix/pull/13602">PR #13602</a> / <a target="_blank" rel="noopener" href="https://github.com/apache/apisix/pull/13708">PR #13708</a> / <a target="_blank" rel="noopener" href="https://github.com/apache/apisix/pull/13754">PR #13754</a>）对应的推断</strong>，&quot;3.9.21&quot;这个版本号也需与交付方确认。</p>
+<p>3.9.16 那一行的&quot;指标过期后不再导出&quot;也属待核实事项：diff <code>0.20250302…0.20260623</code> 可以确认该 release 只有 <a target="_blank" rel="noopener" href="https://github.com/api7/nginx-lua-prometheus/pull/14">PR #14</a> 一处代码变更（<code>list()</code> 去重 + <code>add()</code> 对已过期槽位的处理）。厂商所列的这一项若确实对应 3.9.16，就只能落在这一处，具体对应关系需与交付方核实。</p>
+</blockquote>
+<p>一句话概括这次故障的来龙去脉：<strong>修 CPU 峰值 → 整库回退 → 四个已修复问题全部回归 → 其中&quot;过期空间不回收&quot;表现为 free_space 单调下降 → 升级 1.3.0 后一次性解决。</strong></p>
+<h2 id="六、修复方案">六、修复方案</h2>
+<h3 id="6-1-核心修复：物理回收（PR-18，1-0-0）">6.1 核心修复：物理回收（<a target="_blank" rel="noopener" href="https://github.com/api7/nginx-lua-prometheus/pull/18">PR #18</a>，1.0.0）</h3>
+<figure class="highlight lua"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br><span class="line">8</span><br><span class="line">9</span><br><span class="line">10</span><br></pre></td><td class="code"><pre><span class="line"><span class="function"><span class="keyword">function</span> <span class="title">KeyIndex:remove_expired_keys</span><span class="params">()</span></span></span><br><span class="line">  <span class="keyword">for</span> i, _ <span class="keyword">in</span> <span class="built_in">pairs</span>(<span class="built_in">self</span>.expire_keys) <span class="keyword">do</span></span><br><span class="line">    <span class="comment">-- 原有逻辑：摘掉本地引用</span></span><br><span class="line">  <span class="keyword">end</span></span><br><span class="line"></span><br><span class="line">  <span class="comment">-- 过期条目对所有 dict API 都读作缺失，但 slab 页仍被占用；</span></span><br><span class="line">  <span class="comment">-- 被动过期扫描又被 LRU 尾部的常驻索引槽堵死，永远扫不到它们。</span></span><br><span class="line">  <span class="comment">-- 不加这次 flush，字典在标签 churn 下只增不减（apache/apisix#13658）。</span></span><br><span class="line">  <span class="built_in">self</span>.dict:flush_expired()</span><br><span class="line"><span class="keyword">end</span></span><br></pre></td></tr></table></figure>
+<p><code>flush_expired()</code> 扫描全字典、只物理删除已过期节点并归还 slab，索引槽与指标值 key 在同一轮一起回收。</p>
+<h3 id="6-2-降低回收成本、避免再引入-CPU-峰值（PR-23，1-1-0）">6.2 降低回收成本、避免再引入 CPU 峰值（<a target="_blank" rel="noopener" href="https://github.com/api7/nginx-lua-prometheus/pull/23">PR #23</a>，1.1.0）</h3>
+<ul>
+<li>一个间隔只回收一次：每轮收尾用 <code>safe_add</code> 往字典塞一个 TTL 等于间隔的标记，原子性保证多个 worker 里只有 1 个塞得进去——赢家才调 <code>flush_expired()</code>，输家拿到 <code>exists</code> 直接跳过，标记到期自动消失，下一轮再抢；</li>
+<li>错峰各 worker 的清理定时器：首次触发按 <code>interval × id / count</code> 摊开，之后各自循环，永不停在同一时刻；本地扫描只检查已到回收时间的槽位，分批查 TTL、批与批之间让出 CPU；</li>
+<li>没有任何指标配 <code>exptime</code> 时完全不扫，不白占字典锁；</li>
+<li>新增 <code>auto_flush_expired</code> 选项，<code>remove_expired_keys_interval &lt;= 0</code> 可整体关闭清理。</li>
+</ul>
+<h3 id="6-3-减少广播与全量同步（PR-25，1-1-0）">6.3 减少广播与全量同步（<a target="_blank" rel="noopener" href="https://github.com/api7/nginx-lua-prometheus/pull/25">PR #25</a>，1.1.0）</h3>
+<p>过期槽位在其 dict 节点仍存在时原地复用、不再因过期触发 <code>delete_count</code> 广播、已知槽位直接续约而不做全量索引同步。这些改动减少了可能导致周期性 CPU 峰值的跨 worker 同步。</p>
+<h3 id="6-4-其余随版本恢复的修复">6.4 其余随版本恢复的修复</h3>
+<table>
+<thead>
+<tr>
+<th>编号</th>
+<th>版本</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><a target="_blank" rel="noopener" href="https://github.com/api7/nginx-lua-prometheus/pull/14">PR #14</a></td>
+<td>0.20260623</td>
+<td>避免 KeyIndex 失同步导致同一次抓取中出现重复时间序列</td>
+</tr>
+<tr>
+<td><a target="_blank" rel="noopener" href="https://github.com/api7/nginx-lua-prometheus/pull/16">PR #16</a></td>
+<td>0.20260716</td>
+<td><code>key_count</code> 落后于已占用槽位时推进计数，消除 <code>while true</code> 死循环</td>
+</tr>
+<tr>
+<td><a target="_blank" rel="noopener" href="https://github.com/api7/nginx-lua-prometheus/pull/18">PR #18</a></td>
+<td>1.0.0</td>
+<td><code>flush_expired()</code> 物理回收</td>
+</tr>
+<tr>
+<td><a target="_blank" rel="noopener" href="https://github.com/api7/nginx-lua-prometheus/pull/23">PR #23</a></td>
+<td>1.1.0</td>
+<td>回收节奏与锁开销优化</td>
+</tr>
+<tr>
+<td><a target="_blank" rel="noopener" href="https://github.com/api7/nginx-lua-prometheus/pull/25">PR #25</a></td>
+<td>1.1.0</td>
+<td>槽位复用、停止过期广播</td>
+</tr>
+<tr>
+<td><a target="_blank" rel="noopener" href="https://github.com/api7/nginx-lua-prometheus/pull/28">PR #28</a></td>
+<td>1.1.1</td>
+<td>counter 的 pending increment 原地更新，减少每次 <code>incr()</code> 的表分配</td>
+</tr>
+</tbody>
+</table>
+<p>APISIX 侧的配合项：<a target="_blank" rel="noopener" href="https://github.com/apache/apisix/blob/master/apisix/plugins/prometheus/exporter.lua#L563"><code>apisix/plugins/prometheus/exporter.lua</code></a> 把 <code>plugin_attr.prometheus.remove_expired_keys_interval</code> 传给指标库，<a target="_blank" rel="noopener" href="https://github.com/apache/apisix/blob/master/apisix/cli/config.lua#L389"><code>apisix/cli/config.lua:389</code></a> 默认 <code>3600</code>，文档明确该值按 3600 秒封顶、非正数关闭清理。</p>
+<h2 id="七、如何验证">七、如何验证</h2>
+<p><img src="/images/api7-prometheus-shared-dict-expired-space-not-reclaimed/shared-dict-reclaim-animation.gif" alt="共享内存回收行为示意动画：曲线锯齿回弹与过期条目周期性清零" loading="lazy" decoding="async" width="1210" height="726"></p>
+<p>（机理示意，非真实监控数据，第一张截图才是真实曲线。）动画里曲线在升级点直接跳回高位，是因为升级要重启、共享字典随进程重建清空；重启之后每个清理周期的回弹，才是 <code>flush_expired()</code> 生效的证据。</p>
+<table>
+<thead>
+<tr>
+<th>#</th>
+<th>验证项</th>
+<th>方法</th>
+<th>预期</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1</td>
+<td>曲线形态</td>
+<td>查 <code>apisix_shared_dict_free_space_bytes{name=&quot;prometheus-metrics-advanced&quot;}</code></td>
+<td>从单调下降变为锯齿 + 周期回弹</td>
+</tr>
+<tr>
+<td>2</td>
+<td>回收周期</td>
+<td>观察回弹间隔</td>
+<td>约等于 <code>remove_expired_keys_interval</code>（默认 3600s）</td>
+</tr>
+<tr>
+<td>3</td>
+<td>重复样本</td>
+<td>Prometheus 抓取端日志</td>
+<td>不再出现 <code>duplicate sample for metric</code></td>
+</tr>
+<tr>
+<td>4</td>
+<td>worker CPU</td>
+<td>各 worker CPU 曲线，重点看低流量时段</td>
+<td>无单 worker 100%，流量停止后能恢复</td>
+</tr>
+<tr>
+<td>5</td>
+<td>指标完整性</td>
+<td>配了 <code>expire</code> 的指标停流超过 TTL 后恢复流量，查指标输出</td>
+<td>对应标签组合重新出现</td>
+</tr>
+<tr>
+<td>6</td>
+<td>字典水位</td>
+<td><code>free_space</code> 稳态区间</td>
+<td>不再持续下探</td>
+</tr>
+</tbody>
+</table>
+<h2 id="八、运维建议与边界">八、运维建议与边界</h2>
+<ol>
+<li><strong>回收是周期性的</strong>：两次清理之间已过期条目仍占空间，锯齿低谷属正常，不要误判为没修好。</li>
+<li><strong>别把清理间隔调得过小</strong>：<code>flush_expired()</code> 需持字典锁扫全表，耗时随条目数增长，间隔过小会换成另一种 CPU 与延迟抖动。默认 3600 秒足够，水位紧张时再考虑 600 秒。</li>
+<li><strong>多实例共用同一字典要配相同间隔</strong>：回收标记存在共享 dict 中，最长的间隔会压制其他实例；reload 缩短间隔后仍需等完旧间隔。</li>
+<li><strong>未配 <code>expire</code> 的指标永不回收</strong>：这是设计行为。水位仍偏高时应从标签基数入手（路由、调用方、状态码、后端节点组合数），必要时用 1.3.0 新增的 <code>metric_data()</code> / <code>collect()</code> label filter 只导出关心的标签组合。</li>
+<li><strong>告警建议</strong>：
+<ul>
+<li><code>apisix_shared_dict_free_space_bytes / apisix_shared_dict_capacity_bytes &lt; 20%</code> 预警；</li>
+<li><code>deriv(apisix_shared_dict_free_space_bytes[6h]) * 21600 &lt; -1048576</code>（6 小时累计降幅超过 1 MiB）且持续，捕捉&quot;只降不升&quot;的回收失效形态——阈值不能省，否则修好后的锯齿噪声也会误报；</li>
+<li>单 worker CPU &gt; 90% 持续 5 分钟，捕捉死循环。</li>
+</ul>
+</li>
+</ol>
+<h2 id="九、参考资料">九、参考资料</h2>
+<ul>
+<li><a target="_blank" rel="noopener" href="https://github.com/api7/nginx-lua-prometheus">api7/nginx-lua-prometheus</a> 与 <a target="_blank" rel="noopener" href="https://luarocks.org/modules/membphis/nginx-lua-prometheus-api7">LuaRocks: nginx-lua-prometheus-api7</a></li>
+<li><a target="_blank" rel="noopener" href="https://github.com/apache/apisix/issues/13658">apache/apisix issue #13658</a> 记录了启用 expire 后 <code>free_space</code> 持续下降的现象</li>
+<li><a target="_blank" rel="noopener" href="https://github.com/apache/apisix/issues/13961">apache/apisix issue #13961</a> 记录了升级到 1.0.0 后的 shared dict 锁竞争与 CPU 尖峰</li>
+<li><a target="_blank" rel="noopener" href="https://github.com/apache/apisix/issues/12275">apache/apisix issue #12275</a> 记录了 worker 100% CPU 且无响应（<a target="_blank" rel="noopener" href="https://github.com/api7/nginx-lua-prometheus/pull/16">PR #16</a> 修复 <code>add()</code> 死循环时引用的现场）</li>
+<li>相关修复提交包括 <a target="_blank" rel="noopener" href="https://github.com/api7/nginx-lua-prometheus/commit/845084f"><code>845084f</code></a>（<a target="_blank" rel="noopener" href="https://github.com/api7/nginx-lua-prometheus/pull/14">PR #14</a>）、<a target="_blank" rel="noopener" href="https://github.com/api7/nginx-lua-prometheus/commit/f8d6e9f"><code>f8d6e9f</code></a>（<a target="_blank" rel="noopener" href="https://github.com/api7/nginx-lua-prometheus/pull/16">PR #16</a>）、<a target="_blank" rel="noopener" href="https://github.com/api7/nginx-lua-prometheus/commit/5f68f6c"><code>5f68f6c</code></a>（<a target="_blank" rel="noopener" href="https://github.com/api7/nginx-lua-prometheus/pull/18">PR #18</a>）、<a target="_blank" rel="noopener" href="https://github.com/api7/nginx-lua-prometheus/commit/a795931"><code>a795931</code></a>（<a target="_blank" rel="noopener" href="https://github.com/api7/nginx-lua-prometheus/pull/23">PR #23</a>）、<a target="_blank" rel="noopener" href="https://github.com/api7/nginx-lua-prometheus/commit/ae11ba1"><code>ae11ba1</code></a>（<a target="_blank" rel="noopener" href="https://github.com/api7/nginx-lua-prometheus/pull/25">PR #25</a>）、<a target="_blank" rel="noopener" href="https://github.com/api7/nginx-lua-prometheus/commit/869e6e0"><code>869e6e0</code></a>（<a target="_blank" rel="noopener" href="https://github.com/api7/nginx-lua-prometheus/pull/28">PR #28</a>）</li>
+<li>本站相关文章：<a href="/one-upgrade-two-independent-bugs-api7-gateway.html">API7 AI 网关升级故障复盘：流式 500 与低流量 CPU 打满</a>、<a href="/runtime-behavior-blind-spots-an-ai-assisted-post-mortem-on-api7-ai-gateway-cpu-saturation-bugs.html">运行时行为盲区：API7 AI 网关 CPU 饱和故障的 AI 辅助复盘</a></li>
+</ul>
+<section class="post-faq" aria-labelledby="post-faq-title"><h2 id="post-faq-title">常见问题</h2><details><summary>free_space 持续下降是内存泄漏吗？</summary><p>从效果上是，准确说法是共享字典的有界空间泄漏。过期条目对所有字典 API 都读作 not found，业务上已不可达，但 slab 页永不归还，可用容量单调蒸发。与堆内存泄漏的区别是它有上限（字典容量），触顶后的代价是字典写满引发的 worker 死循环，而不是 OOM。</p></details><details><summary>为什么回收修好了，曲线还是锯齿形而不是一条平线？</summary><p>这是正常的：回收按 remove_expired_keys_interval 周期执行（默认 3600 秒），两次清理之间已过期但尚未回收的条目仍占着空间，曲线因此必然呈锯齿。要确认修复生效，直接看两件事——deriv(apisix_shared_dict_free_space_bytes[6h]) 是否从持续为负变成围绕 0 波动，以及回弹间隔是否约等于 3600 秒。</p></details><details><summary>升级到 1.3.0 之后还需要调 remove_expired_keys_interval 吗？</summary><p>默认 3600 秒通常足够。只有字典水位长期偏紧时才考虑调低，例如 600 秒，因为 flush_expired() 要持有字典锁扫描全部条目，间隔越小锁开销越频繁。另外多个实例共用同一字典时必须配相同间隔，否则最长的那个会压制其他实例的回收。</p></details><details><summary>和之前那次&quot;设置 expire 就 CPU 打满&quot;是同一个问题吗？</summary><p>不是。那次是 1.0.0 引入的：据 apache/apisix issue #13961，疑似过期指标重登记放大了索引全量同步（resync amplification），表现为多 worker 周期性尖峰、随流量起伏；本文这次是旧库 add() 的槽位冲突死循环，表现为单 worker 恒定 100%、停流量不恢复。一个&quot;变慢&quot;，一个&quot;卡死&quot;。</p></details></section><hr>
+<p><em>文章写作助手：MiMo 2.6 Flash</em></p>
+    </div>
+
+    
+    
+    
+
+    <footer class="post-footer">
+
+
+
+
+
+
+<section class="post-discovery post-discovery--fallback" aria-labelledby="post-discovery-title">
+  <div class="home-section-heading">
+    <h2 id="post-discovery-title">相关文章</h2>
+    <a href="/topics/ai-gateway/">AI Gateway 专题 <span aria-hidden="true">→</span></a>
+  </div>
+  <ul class="post-discovery__list">
+    
+    <li><a href="/apisix-multiprocess-architecture.html">APISIX 多进程架构：优势、缺点与适用边界</a><p>同标签：API7、APISIX</p></li>
+    
+    <li><a href="/APISIX-504-troubleshooting.html">APISIX 504 为什么集中在约 15 秒？一次 SYN 重传超时排查</a><p>同标签：API7、APISIX</p></li>
+    
+    <li><a href="/from-model-management-to-ai-gateway.html">从模型管理到 AI 网关：把资产、流量与成本串成闭环</a><p>同标签：API7、APISIX</p></li>
+    
+  </ul>
+  <p class="post-discovery__contact">也在处理类似问题？<a href="/about/#contact">联系我交流</a>，可以附上脱敏后的版本、现象和排查过程。</p>
+</section>
+
+
+
+          <div class="reward-container">
+  <div>请我喝杯啤酒吧！</div>
+  <button>
+    赞赏
+  </button>
+  <div class="post-reward">
+      <div>
+        <img src="/images/reward/wechatpay-optimized.webp" alt="衣舞晨风（jiankunking） 微信" loading="lazy" decoding="async" width="1118" height="1534" srcset="/images/reward/wechatpay-optimized-480w.webp 480w, /images/reward/wechatpay-optimized-800w.webp 800w, /images/reward/wechatpay-optimized.webp 1118w" sizes="(max-width: 767px) 100vw, (max-width: 1199px) 700px, (max-width: 1599px) 800px, 900px">
+        <span>微信</span>
+      </div>
+
+  </div>
+</div>
+
+          
+<div class="post-copyright">
+  <ul>
+      <li class="post-copyright-author">
+        <strong>本文作者：</strong>衣舞晨风（jiankunking）
+      </li>
+    <li class="post-copyright-link">
+        <strong>本文链接：</strong>
+        <a href="https://jiankunking.com/api7-prometheus-shared-dict-expired-space-not-reclaimed.html" title="free_space 只降不升：API7 网关 Prometheus 共享内存不回收分析">https://jiankunking.com/api7-prometheus-shared-dict-expired-space-not-reclaimed.html</a>
+    </li>
+      <li class="post-copyright-license">
+        <strong>版权声明：</strong>
+          <a target="_blank" href="https://creativecommons.org/licenses/by-nc-nd/4.0/" rel="license noopener"><img src="/lib/@creativecommons/vocabulary/assets/license_badges/small/by_nc_nd.svg" width="112" height="21" alt="" loading="lazy" decoding="async">
+            CC BY-NC-ND 4.0
+          </a>
+      </li>
+  </ul>
+</div>
+
+          
+<div class="followme">
+  <span>持续记录 AI 网关与后端稳定性实践，欢迎通过 RSS 或公众号订阅后续文章。</span>
+
+  <div class="social-list">
+
+      <div class="social-item">
+          <a target="_blank" class="social-link" href="/atom.xml" data-subscribe-trigger aria-haspopup="dialog" aria-controls="site-subscribe" rel="noopener noreferrer">
+            <span class="icon">
+              <i class="fa fa-rss"></i>
+            </span>
+
+            <span class="label">RSS</span>
+          </a>
+      </div>
+
+      <div class="social-item">
+          <span class="social-link">
+            <span class="icon">
+              <i class="fab fa-weixin"></i>
+            </span>
+
+            <span class="label">WeChat</span>
+          </span>
+
+          <img class="social-item-img" src="/images/wechat/wechat.jpg" alt="微信公众号二维码" loading="lazy" decoding="async" width="258" height="258">
+      </div>
+  </div>
+</div>
+
+          <div class="post-tags">
+              <a href="/tags/api7/" rel="tag"># API7</a>
+              <a href="/tags/apisix/" rel="tag"># APISIX</a>
+              <a href="/tags/cpu-saturation/" rel="tag"># CPU-Saturation</a>
+              <a href="/tags/lua/" rel="tag"># Lua</a>
+              <a href="/tags/memory-management/" rel="tag"># Memory-Management</a>
+              <a href="/tags/observability/" rel="tag"># Observability</a>
+              <a href="/tags/openresty/" rel="tag"># OpenResty</a>
+              <a href="/tags/prometheus/" rel="tag"># Prometheus</a>
+              <a href="/tags/troubleshooting/" rel="tag"># Troubleshooting</a>
+          </div>
+
+        
+
+          <div class="post-nav">
+            <div class="post-nav-item">
+                <a href="/aisix-capabilities-and-scenarios.html" rel="prev" title="AISIX 与 APISIX：架构差异、解决了哪些痛点、还缺什么">
+                  <i class="fa fa-angle-left"></i> AISIX 与 APISIX：架构差异、解决了哪些痛点、还缺什么
+                </a>
+            </div>
+            <div class="post-nav-item">
+            </div>
+          </div>
+    </footer>
+  </article>
+</div>
+
+
+
+
+
+
+    <div id="giscus-comments" class="comments giscus-container" tabindex="-1"><template><script src="https://giscus.app/client.js" data-repo="jiankunking/blog-comments" data-repo-id="MDEwOlJlcG9zaXRvcnkyOTc4MTA0MTg=" data-category="Announcements" data-category-id="DIC_kwDOEcA58s4DFvOq" data-mapping="pathname" data-strict="0" data-reactions-enabled="1" data-emit-metadata="0" data-input-position="top" data-theme="preferred_color_scheme" data-lang="zh-CN" data-loading="lazy" crossorigin="anonymous" async></script></template><script>(function () {
+  var box = document.getElementById('giscus-comments');
+  if (!box) return;
+  var load = function () {
+    var template = box.querySelector('template');
+    if (!template) return;
+    box.appendChild(template.content.firstElementChild.cloneNode(true));
+    template.remove();
+  };
+  if (!('IntersectionObserver' in window)) { load(); return; }
+  var observer = new IntersectionObserver(function (entries) {
+    for (var i = 0; i < entries.length; i++) {
+      if (!entries[i].isIntersecting) continue;
+      observer.disconnect();
+      load();
+      break;
+    }
+  }, { rootMargin: '400px 0px' });
+  observer.observe(box);
+})();</script></div>
+</div>
+  </main>
+
+  <footer class="footer">
+    <div class="footer-inner">
+
+  <div class="beian"><a href="https://beian.miit.gov.cn/" rel="noopener" target="_blank">鲁ICP备18016400号-1 </a>
+  </div>
+  <div class="copyright">
+    &copy; 2019 – 
+    <span itemprop="copyrightYear">2026</span>
+    <span class="with-love">
+      <i class="fa-solid fa-heart"></i>
+    </span>
+    <span class="author" itemprop="copyrightHolder">衣舞晨风（jiankunking）</span>
+  </div>
+<div class="wordcount">
+  <span class="post-meta-item">
+    <span class="post-meta-item-icon">
+      <i class="fa fa-chart-line"></i>
+    </span>
+    <span title="站点总字数">963k</span>
+  </span>
+</div>
+<div class="busuanzi-count">
+    <span class="post-meta-item" id="busuanzi_container_site_uv">
+      <span class="post-meta-item-icon">
+        <i class="fa-solid fa-user"></i>
+      </span>
+      <span class="site-uv" title="总访客量">
+        <span id="busuanzi_value_site_uv"></span>
+      </span>
+    </span>
+    <span class="post-meta-item" id="busuanzi_container_site_pv">
+      <span class="post-meta-item-icon">
+        <i class="fa-solid fa-eye"></i>
+      </span>
+      <span class="site-pv" title="总访问量">
+        <span id="busuanzi_value_site_pv"></span>
+      </span>
+    </span>
+</div>
+
+    </div>
+  </footer>
+
+  
+  <div class="toggle sidebar-toggle" role="button">
+    <span class="toggle-line"></span>
+    <span class="toggle-line"></span>
+    <span class="toggle-line"></span>
+  </div>
+  <div class="back-to-top" role="button" aria-label="返回顶部">
+    <i class="fa fa-arrow-up fa-lg"></i>
+    <span>0%</span>
+  </div>
+  <div class="reading-progress-bar"></div>
+
+  <a href="https://github.com/jiankunking" class="github-corner" title="在 GitHub 上关注我" aria-label="在 GitHub 上关注我" rel="noopener" target="_blank"><svg width="80" height="80" viewBox="0 0 250 250" aria-hidden="true"><path d="M0,0 L115,115 L130,115 L142,142 L250,250 L250,0 Z"></path><path d="M128.3,109.0 C113.8,99.7 119.0,89.6 119.0,89.6 C122.0,82.7 120.5,78.6 120.5,78.6 C119.2,72.0 123.4,76.3 123.4,76.3 C127.3,80.9 125.5,87.3 125.5,87.3 C122.9,97.6 130.6,101.9 134.4,103.2" fill="currentColor" style="transform-origin: 130px 106px;" class="octo-arm"></path><path d="M115.0,115.0 C114.9,115.1 118.7,116.5 119.8,115.4 L133.7,101.6 C136.9,99.2 139.9,98.4 142.2,98.6 C133.8,88.0 127.5,74.4 143.8,58.0 C148.5,53.4 154.0,51.2 159.7,51.0 C160.3,49.4 163.2,43.6 171.4,40.1 C171.4,40.1 176.1,42.5 178.8,56.2 C183.1,58.6 187.2,61.8 190.9,65.4 C194.5,69.0 197.7,73.2 200.1,77.6 C213.8,80.2 216.3,84.9 216.3,84.9 C212.7,93.1 206.9,96.0 205.4,96.6 C205.1,102.4 203.0,107.8 198.3,112.5 C181.9,128.9 168.3,122.5 157.7,114.1 C157.9,116.9 156.7,120.9 152.7,124.9 L141.0,136.5 C139.8,137.7 141.6,141.9 141.8,141.8 Z" fill="currentColor" class="octo-body"></path></svg></a>
+
+<noscript>
+  <div class="noscript-warning">Theme NexT works best with JavaScript enabled</div>
+</noscript>
+
+  
+  <dialog id="site-search" class="site-search" aria-labelledby="site-search-title" data-preview="/search-preview.json" data-full="/search.json">
+    <header class="site-search__header">
+      <h2 id="site-search-title">搜索</h2>
+      <form method="dialog">
+        <button type="submit" class="site-search__close" aria-label="关闭搜索">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" aria-hidden="true">
+            <path d="M6 6l12 12M18 6L6 18"/>
+          </svg>
+        </button>
+      </form>
+    </header>
+    <input type="search" class="search-input" aria-label="搜索文章" placeholder="搜索..." maxlength="80" autocomplete="off" spellcheck="false" autofocus>
+    <div class="site-search__options">
+      <label><input type="checkbox" class="site-search__full"> 搜索正文和代码标识符</label>
+      <button type="button" class="site-search__retry" hidden>重试</button>
+    </div>
+    <p class="site-search__status" role="status"></p>
+    <div class="site-search__results"></div>
+  </dialog>
+
+
+
+
+<dialog id="site-subscribe" class="site-subscribe" aria-labelledby="site-subscribe-title">
+  <header class="site-subscribe__header">
+    <h2 id="site-subscribe-title">订阅</h2>
+    <form method="dialog">
+      <button type="submit" class="site-subscribe__close" aria-label="关闭订阅弹窗">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" aria-hidden="true">
+          <path d="M6 6l12 12M18 6L6 18"/>
+        </svg>
+      </button>
+    </form>
+  </header>
+  <p class="site-subscribe__hint">选择一个 RSS 阅读器，或复制订阅地址。</p>
+  <ul class="site-subscribe__readers">
+    <li><a href="https://feedly.com/i/subscription/feed%2Fjiankunking.com%2Fatom.xml" target="_blank" rel="noopener noreferrer">Feedly</a></li>
+    <li><a href="https://www.inoreader.com/feed/jiankunking.com/atom.xml" target="_blank" rel="noopener noreferrer">Inoreader</a></li>
+    <li><a href="https://jiankunking.com/atom.xml">直接打开订阅源</a></li>
+  </ul>
+  <div class="site-subscribe__feed">
+    <code>https://jiankunking.com/atom.xml</code>
+    <button type="button" class="site-subscribe__copy" data-feed="https://jiankunking.com/atom.xml">复制</button>
+  </div>
+  <p class="site-subscribe__status" role="status"></p>
+</dialog>
+<script src="/js/subscribe.js" defer></script><script src="/js/site-controls.js" defer></script>
+</body>
+</html>

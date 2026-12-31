@@ -1,5 +1,5 @@
 /* 订阅弹窗：所有 [data-subscribe-trigger] 打开同一个 <dialog>。
-   触发器保留 href="/atom.xml"，禁用 JS 时回退为直接打开订阅源。 */
+   触发器保留对应语言的订阅地址，禁用 JS 时可直接打开。 */
 (() => {
   const dialog = document.querySelector('#site-subscribe');
   if (!dialog) return;

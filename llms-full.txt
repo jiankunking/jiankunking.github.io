@@ -5,7 +5,7 @@
 Canonical site: https://jiankunking.com/
 Author: 衣舞晨风（jiankunking）
 Author profile: https://jiankunking.com/about/
-Generated from 179 indexable articles. Each entry keeps its canonical URL and content provenance.
+Generated from 180 indexable articles. Each entry keeps its canonical URL and content provenance.
 
 ## Core topics
 
@@ -15,6 +15,443 @@ Generated from 179 indexable articles. Each entry keeps its canonical URL and co
 - [Elasticsearch](https://jiankunking.com/topics/elasticsearch/): Elasticsearch 从原理入门、数据建模和查询优化，到写入检索源码、分片恢复、容量规划与生产事故复盘的系统阅读路径。
 
 ## Articles
+### free_space 只降不升：API7 网关 Prometheus 共享内存不回收分析
+
+- URL: https://jiankunking.com/api7-prometheus-shared-dict-expired-space-not-reclaimed.html
+- Canonical: https://jiankunking.com/api7-prometheus-shared-dict-expired-space-not-reclaimed.html
+- Content type: original
+- Published: 2026-12-30
+- Updated: 2026-12-30
+- Summary: API7 Gateway 3.9.19-patch.4 的 apisix_shared_dict_free_space_bytes 为何只降不升？从过期指标未回收、key_count 被淘汰追到 worker 死循环，对比指标库升级到 1.3.0 前后的内存曲线。
+- Categories: Debugging
+- Tags: API7, APISIX, CPU-Saturation, Lua, Memory-Management, Observability, OpenResty, Prometheus, Troubleshooting
+- Author: 衣舞晨风（jiankunking）
+- License: CC BY-NC-ND 4.0
+
+Key takeaways:
+
+- free_space 不回升不是进程堆泄漏，而是共享字典的空间回收失效：过期条目被逻辑删除，slab 页却从未物理释放，属于有界空间泄漏。
+- 旧版 nginx-lua-prometheus-api7 0.20250302 的 remove_expired_keys() 只清 worker 本地索引，一次共享字典写操作都不发；字典自带的被动过期扫描又被 LRU 尾部长期无人访问的…
+- 索引槽号 key_count 只增不减，每个新标签组合都永久多占一个槽，free_space 因此呈阶梯式单调下降。
+- 回收失效会把字典推向写满，写满后 __ngx_prom__key_count 一旦落后于已占用槽位（最坏是被 LRU 淘汰、读作 0），sync() 就指向已被占用的 1 号槽，KeyIndex:add() 在该槽位上 while tru…
+- 当前交付版本为规避 1.0.0 引入的 CPU 峰值把指标库整体回退到 0.20250302，连带回退了 3.9.16 至 3.9.18 的四项修复；升级到 1.3.0 后一次性恢复。
+- flush_expired() 是这次的核心修复，但它是持锁全表扫描：清理间隔不要调得过小，多实例共用同一字典要配相同间隔。
+
+Article text:
+
+apisix_shared_dict_free_space_bytes{name="prometheus-metrics-advanced"} 一路下降、流量低谷也不回升，多数人第一反应是进程堆泄漏。其实它是共享字典的空间回收失效：过期条目早已读作 not found，slab 页却从未归还——根因是 3.9.19-patch.4 把 Prometheus 底层指标库回退到了 3.9.14 使用的 nginx-lua-prometheus-api7 0.20250302，旧版对过期条目只做逻辑删除、从不物理回收。升级到 1.3.0 后曲线恢复成正常的锯齿形。
+
+结论摘要
+
+- 现象：free_space 从约 500M 单调下滑到约 230M，凌晨低流量也无回弹；升级后变为每 3600 秒回弹一次的锯齿。
+
+- 根因：旧版 remove_expired_keys() 只摘掉 worker 本地索引，不发任何共享字典写操作；字典自带的被动过期扫描又被 LRU 尾部长期无人访问的索引槽堵死，过期条目因此永远占着 slab 页。
+
+- 放大：索引槽号 key_count 只增不减，新标签组合不断占新槽，空间只进不出。
+
+- 连锁：字典写满后 key_count 落后于已占用槽位（最坏是被 LRU 淘汰、读作 0），sync() 便指向早已被占用的 1 号槽，KeyIndex:add() 在该槽位上 while true 空转，单 worker CPU 100% 且停流量不恢复。
+
+- 版本线：3.9.16～3.9.18 逐版修复了四个问题，当前交付版本因 CPU 峰值整库回退，问题全部回归；1.3.0 一次性恢复并修掉 CPU 峰值本身。
+
+一、现象：曲线从"单调下降"变成"锯齿"
+
+左半段是旧库阶段：free_space 阶梯式下滑，只降不升，凌晨低流量时段也没有任何回弹；右半段是升级到 1.3.0 之后：流量期下降，每个清理周期整体回弹一截，稳定在健康水位。
+
+图中的蓝色虚线标出升级点：断档是升级重启窗口，共享字典随进程重建，所以新库曲线从满值重新开始；断档前后那几段短曲线是切换期间仍在上报的序列。
+
+锯齿的低谷是两次清理之间已过期但尚未回收的条目，属正常现象。判断修复是否生效的标准，是曲线从"单调下降"变成"周期性回弹"，而不是变平。
+
+二、这块共享内存里存了什么
+
+APISIX 把所有指标写进一个容量固定的 lua_shared_dict。开源版名为 prometheus-metrics（apisix/cli/ngx_tpl.lua:69），企业版（本文环境）为 prometheus-metrics-advanced。字典本身也是监控对象：apisix/plugins/prometheus/exporter.lua 遍历 ngx.shared 中的每个字典，产出 apisix_shared_dict_capacity_bytes 和 apisix_shared_dict_free_space_bytes——本文的曲线就是后者。
+
+字典内同时存在三类 key：
+
+类别
+例子
+作用
+有无 TTL
+
+指标值 |
+apisix_http_status{...}
+histogram 的 _count / _sum / _bucket |
+存数值（key 就是完整序列名） |
+配了 expire 才有 |
+
+索引槽（"登记目录"） |
+__ngx_prom__key_1 … __ngx_prom__key_N |
+存同一条序列名，供抓取时枚举 |
+随指标一起带 TTL |
+
+永不过期的常驻项 |
+__ngx_prom__key_count
+__ngx_prom__delete_count
+错误指标 nginx_metric_errors_total
+未配 expire 的指标 |
+记账：槽位数、删除数、错误数 |
+永不过期 |
+
+注：指标值和索引槽是成对的——索引槽里存的序列名，就是指标值的 key，一个当目录、一个存数据，同生共死。
+
+expire 生效时，TTL 由两处写入：counter 在 sync() 时执行 dict:expire(k, self.exptime)，gauge 在 set 时带 exptime。
+
+这些 key 不是"存成结构体"，而是把 label 拼成一个字符串当 key。以 apisix_http_status{code="200",route="/a"} 为例，记录一条数据会同时落在三处：
+
+- worker 本地查找表（lookup）（进程内存，不占共享字典）：按 label 值逐层嵌套的 Lua table，叶子存拼好的完整序列名，用来秒判"这个组合登记过没有"。它有容量上限 lookup_max_size（默认 1000），超限整体清空重建——第五节"指标过期后不再导出"就出在这里：字典里的条目过期被清后，本地叶子还在，缓存命中便跳过重新登记，序列名再也没人写回索引。
+
+- 共享字典·指标值：完整序列名本身就是 dict key，值是数值。label 组合每变一次，就是一个新字符串、一个新 key。
+
+- 共享字典·索引槽：__ngx_prom__key_N 存同一个序列名，key_count 记总数；抓取时 metric_data() 先遍历索引、再回字典取值。所以索引槽和指标值必须同生共死，只删一边都会留下孤儿。
+
+由此得到字典的消耗公式：每条时间序列 ≈ 2 个 dict key（1 个指标值 + 1 个索引槽），序列数等于实际出现过的 label 组合数，由标签基数（路由 × 状态码 × 上游节点…）决定，label 值本身还会加长 key 字符串。histogram 更费：一条序列要拆成 _count、_sum 和每个 _bucket 各占一对 key——所以减少标签组合数，就是直接给字典腾地方。
+
+这套不回收只在配了 plugin_attr.prometheus.metrics.*.expire > 0 时才会出现（见第三节）；死循环却不同——它卡在登记环节：新 label 组合永远占新槽，字典迟早被填满，add() 就在已占用的槽位上原地空转。这条链不经过过期逻辑，没配 expire 也照样会发生（见第四节）。排障时别因为没开 expire 就直接排除。
+
+三、根因：三个机制叠加
+
+3.1 旧版 remove_expired_keys() 只清本地表，从不写共享字典
+
+0.20250302 的 prometheus_keys.lua：
+
+1
+2
+3
+4
+5
+6
+7
+8
+9
+10
+11
+12
+
+ | function KeyIndex:remove_expired_keys()
+ for i, _ in pairs(self.expire_keys) do
+ local ttl, err = self.dict:ttl(self.key_prefix .. i)
+ if not (ttl and ttl >= 0 or err and err ~= "not found") then
+ if self.keys[i] then
+ self.index[self.keys[i]] = nil -- 只删本地索引
+ self.keys[i] = nil
+ end
+ self.expire_keys[i] = nil
+ end
+ end
+end -- 全程没有任何 dict:set / delete / flush_expired
+
+ |
+
+它按 remove_expired_keys_interval 周期执行（APISIX 默认传 3600 秒），但只摘掉 worker 内存里的 keys / index / expire_keys 引用，共享字典里的 slab 页（nginx 按固定大小的页给字典分配空间）原封不动。修复 PR #18 的注释把这点写得很直白：
+
+The loop above only drops worker-local references. The expired shared-dict entries themselves … are only logically dead: every dict API treats them as missing, but their slab pages stay allocated.
+
+3.2 字典自带的被动过期扫描被索引槽堵死
+
+ngx.shared.DICT 会顺带做一次过期回收，而且读 get 也会触发——lua-resty-core 的 get 走 FFI 实现，查找前先执行一次 shdict_expire(ctx, 1)，不只写操作才扫——扫描从 LRU 尾部（最久未被访问的那一端）开始、每次最多释放 2 个节点、遇到第一个未过期条目就停止。上游 PR #18 把它称作 per-write 扫描，读路径其实同样会扫，但"撞到未过期就停"这个关键约束没变：
+
+the passive per-write expiry scan cannot reclaim them either, because it stops at the first non-expired entry at the LRU tail, and a permanent entry inevitably ends up sitting there.
+
+被堵的原理很直接：扫描从 LRU 尾部开始，遇到第一个没过期的条目就停。而 expires == 0（永不过期）的条目永远「没过期」——它一旦躺到尾部，扫描每次撞上都直接返回，后面积压再多过期条目也轮不到。
+
+谁会躺到尾部？索引槽 __ngx_prom__key_N。抓取时 metric_data() 读的是 worker 本地的 keys 副本，不碰字典里的索引槽；索引槽只在注册新 key 或有删除时才被 sync_range() 读一次。长期无人访问，LRU 就把它们一路压到尾部——没配 expire 的那批永不过期，躺下就是永久路障。
+
+那 key_count、delete_count 和各指标的值 key 也永不过期，为什么不堵路？它们每次抓取（每 15 秒）都会被 sync() / metric_data() 读到，长期守在 LRU 头部，沉不下去。
+
+于是过期条目对所有 dict API 都读作 not found，空间却永不归还，这正是上游 apache/apisix issue #13658 报告的现象。
+
+3.3 索引槽号单调递增、永不复用
+
+KeyIndex:add() 每次都取 N = key_count + 1 写新槽，key_count 只增不减。因此每出现一个新标签组合（新路由、新调用方、新状态码、新后端节点）就永久多占一个槽，哪怕上一批早已过期。字典只进不出，free_space 呈阶梯式下降。
+
+四、连锁反应：为什么会导致 worker CPU 打满
+
+字典写满后，sync() 读到的 key_count 落后于实际已占用的槽位——读数小于实际最高占用槽，它推出的 N + 1 已经有主——循环就失去了推进依据。落后有很多种来路，最直接的一种是它被 LRU 淘汰——dict:get 返回 nil，or 0 兜底成 0——于是下一个要写的成了 1 号槽，而 1 号槽仍被旧记录占着，dict:add 返回 exists，旧代码在 while true 里原地重试：
+
+1
+2
+3
+4
+5
+6
+7
+8
+9
+10
+11
+
+ | while true do
+ local N = self:sync() -- 读 key_count；计数器丢失时返回 0
+ N = N + 1 -- 尝试写槽位 1
+ local ok, err = self.dict:add(self.key_prefix .. N, key, exptime)
+ if ok then
+ break -- 只有写入成功才退出
+ elseif err ~= "exists" then
+ return "Unexpected error..."
+ end
+ -- err == "exists"：什么都不改，回到循环顶部
+end
+
+ |
+
+上游对"落后"的成因有明确结论：apache/apisix issue #12275 的现场分析和 PR #16 都指出，字典写满时 lua-nginx-module 会强制淘汰 LRU 尾部节点，而 key_count"只在注册新指标时才被刷新，稳态流量下会一路沉到尾部"。不过按 APISIX 的实际访问模式，这个窗口比上游描述的更窄：metric_data() 每 15 秒跑一次，list() 第一行就是 sync()，而 sync() 开头两次 dict:get 里就有 key_count，get 命中还会把节点挪到 LRU 头部。所以它在 APISIX 里绝大多数时间是热的——这也和该故障"运行数小时才出现、38 个实例只中 2 个"的偶发特征对得上；真正长期无人访问的其实是索引槽 __ngx_prom__key_N。
+
+好在修复并不依赖成因：PR #16 只要看到 add() 反复撞 exists，就把计数推过被占用的槽位、让本地索引接管占用者，另用 MAX_KEY_COUNT_REPAIRS = 1000 限制单次修复开销。计数器若在修复中被推到 1 后又由某次 incr 重建，则卡在 2 号槽，机理相同。
+
+（机理示意，非真实监控数据。）动画分五步：
+
+- 正常注册新指标：看一眼计数器，写进下一个空槽；
+
+- 过期条目不回收：字典被写满，没有空槽可用；
+
+- 计数器丢失或落后：字典写满时强制淘汰 LRU 尾部节点，key_count 一旦被淘汰，就落后于已占用的槽位；
+
+- 读作 0：计数器丢失后 sync() 返回 0，下一个要写的是 1 号槽——那里还停着旧记录；
+
+- 原地死循环：add() 每次都返回 exists，while true 不退出，该 worker CPU 100%，分到它的请求全部堆积超时（其他 worker 正常，所以表现为"部分请求变慢"）。
+
+CPU 打满不是"内存不够"直接造成的，中间隔着一条明确的链条：不回收 → 字典写满 → key_count 落后于已占用槽位 → sync() 指向已被占用的 1 号槽 → add() 槽位冲突死循环。
+
+三个容易问到的点：
+
+- 为什么是 CPU 100%：这段循环没有 ngx.sleep、没有退出条件，是一段不让出的纯 Lua 忙循环。OpenResty worker 是单线程事件循环，被独占后该 worker 分到的所有连接全部停摆；每次迭代还都要抢共享字典锁，其他 worker 的指标读写也会被拖慢。
+
+- 为什么停流量也不恢复：错误状态写在共享字典里，循环卡在某次请求的 log_by_lua 中，不会因为没有新请求而结束；重启 worker 后只要计数器仍读作 0、1 号槽仍被占，下一个新指标一注册就再次触发。
+
+- 为什么字典别处还有空闲也救不了：卡的是槽位冲突，dict:add("key_1", ...) 永远返回 exists，跟还有没有空闲空间无关。
+
+4.1 通俗版：停车场类比
+
+停车场
+真实系统
+
+固定车位数的停车场 |
+共享字典 prometheus-metrics-advanced（容量固定） |
+
+车位 |
+索引槽 __ngx_prom__key_1 … key_N |
+
+"下一个空车位是几号"的告示牌 |
+计数器 __ngx_prom__key_count |
+
+车 |
+一个指标时间序列（路由+状态码等组合） |
+
+僵尸车 |
+过期但从未物理释放的条目（= 泄漏） |
+
+拆开看是四步：僵尸车占满车位，告示牌上的数字因此丢了；下一次读告示牌得到 0，新车于是还是被派去 1 号；1 号停着僵尸车，add() 返回 exists；回到循环顶部再读一次，牌上仍然是 0——永远停不进去。
+
+解法是定期拖走僵尸车 flush_expired()。
+
+五、四个已知问题与版本回退时间线
+
+厂商的已知问题说明列出了四个问题与各自的标准修复版本，下表再把它们和上游指标库的 release 对应起来（PR #16 指向指标库仓库 api7/nginx-lua-prometheus 的对应 PR，后面的短哈希是合并后的 commit，可直接在仓库里定位到代码变更）：
+
+交付版本
+指标库版本
+状态
+对应问题与修复
+
+3.9.14 |
+0.20250302 |
+含全部 4 个问题 |
+— |
+
+3.9.16 |
+0.20260623 |
+修复 2 个 |
+指标重复导出、指标过期后不再导出；该 release 只含 PR #14 845084f（消除重复导出） |
+
+3.9.17 |
+0.20260716 |
+修复 1 个 |
+索引死循环——PR #16 f8d6e9f，MAX_KEY_COUNT_REPAIRS=1000 限制单次修复开销 |
+
+3.9.18 |
+1.0.0 |
+修复 1 个 |
+过期条目不回收（本文主题）——PR #18 5f68f6c，remove_expired_keys() 末尾加 self.dict:flush_expired() |
+
+3.9.19 系列中使用 1.0.0 的构建（不含本文的 patch.4） |
+1.0.0 |
+设置 expire 后出现 CPU 峰值 |
+过期指标重新登记可能通过全局 delete_count 触发其他 worker 的全量扫描，见 apache/apisix issue #13961 |
+
+3.9.19-patch.4（本文环境） |
+回退到 0.20250302 |
+4 个修复全部丢失 |
+为规避 CPU 峰值整库回退，同时带回 3.9.16～3.9.18 的全部问题：重复导出、过期后不再导出、死循环、空间不回收，四项都"仍存在" |
+
+本文验证的版本 |
+1.3.0 |
+全部恢复 |
+PR #14/PR #16/PR #18 回归，CPU 峰值由 PR #23/PR #25/PR #28 修掉 |
+
+口径说明：厂商的已知问题说明只标注了"标准修复版本 3.9.16 / 3.9.17 / 3.9.18"和"当前交付版本恢复为 3.9.14 使用的版本"。表中的指标库版本号是按上游 release 顺序与 APISIX CHANGELOG（PR #13602 / PR #13708 / PR #13754）对应的推断，"3.9.21"这个版本号也需与交付方确认。
+
+3.9.16 那一行的"指标过期后不再导出"也属待核实事项：diff 0.20250302…0.20260623 可以确认该 release 只有 PR #14 一处代码变更（list() 去重 + add() 对已过期槽位的处理）。厂商所列的这一项若确实对应 3.9.16，就只能落在这一处，具体对应关系需与交付方核实。
+
+一句话概括这次故障的来龙去脉：修 CPU 峰值 → 整库回退 → 四个已修复问题全部回归 → 其中"过期空间不回收"表现为 free_space 单调下降 → 升级 1.3.0 后一次性解决。
+
+六、修复方案
+
+6.1 核心修复：物理回收（PR #18，1.0.0）
+
+1
+2
+3
+4
+5
+6
+7
+8
+9
+10
+
+ | function KeyIndex:remove_expired_keys()
+ for i, _ in pairs(self.expire_keys) do
+ -- 原有逻辑：摘掉本地引用
+ end
+
+ -- 过期条目对所有 dict API 都读作缺失，但 slab 页仍被占用；
+ -- 被动过期扫描又被 LRU 尾部的常驻索引槽堵死，永远扫不到它们。
+ -- 不加这次 flush，字典在标签 churn 下只增不减（apache/apisix#13658）。
+ self.dict:flush_expired()
+end
+
+ |
+
+flush_expired() 扫描全字典、只物理删除已过期节点并归还 slab，索引槽与指标值 key 在同一轮一起回收。
+
+6.2 降低回收成本、避免再引入 CPU 峰值（PR #23，1.1.0）
+
+- 一个间隔只回收一次：每轮收尾用 safe_add 往字典塞一个 TTL 等于间隔的标记，原子性保证多个 worker 里只有 1 个塞得进去——赢家才调 flush_expired()，输家拿到 exists 直接跳过，标记到期自动消失，下一轮再抢；
+
+- 错峰各 worker 的清理定时器：首次触发按 interval × id / count 摊开，之后各自循环，永不停在同一时刻；本地扫描只检查已到回收时间的槽位，分批查 TTL、批与批之间让出 CPU；
+
+- 没有任何指标配 exptime 时完全不扫，不白占字典锁；
+
+- 新增 auto_flush_expired 选项，remove_expired_keys_interval <= 0 可整体关闭清理。
+
+6.3 减少广播与全量同步（PR #25，1.1.0）
+
+过期槽位在其 dict 节点仍存在时原地复用、不再因过期触发 delete_count 广播、已知槽位直接续约而不做全量索引同步。这些改动减少了可能导致周期性 CPU 峰值的跨 worker 同步。
+
+6.4 其余随版本恢复的修复
+
+编号
+版本
+内容
+
+PR #14 |
+0.20260623 |
+避免 KeyIndex 失同步导致同一次抓取中出现重复时间序列 |
+
+PR #16 |
+0.20260716 |
+key_count 落后于已占用槽位时推进计数，消除 while true 死循环 |
+
+PR #18 |
+1.0.0 |
+flush_expired() 物理回收 |
+
+PR #23 |
+1.1.0 |
+回收节奏与锁开销优化 |
+
+PR #25 |
+1.1.0 |
+槽位复用、停止过期广播 |
+
+PR #28 |
+1.1.1 |
+counter 的 pending increment 原地更新，减少每次 incr() 的表分配 |
+
+APISIX 侧的配合项：apisix/plugins/prometheus/exporter.lua 把 plugin_attr.prometheus.remove_expired_keys_interval 传给指标库，apisix/cli/config.lua:389 默认 3600，文档明确该值按 3600 秒封顶、非正数关闭清理。
+
+七、如何验证
+
+（机理示意，非真实监控数据，第一张截图才是真实曲线。）动画里曲线在升级点直接跳回高位，是因为升级要重启、共享字典随进程重建清空；重启之后每个清理周期的回弹，才是 flush_expired() 生效的证据。
+
+#
+验证项
+方法
+预期
+
+1 |
+曲线形态 |
+查 apisix_shared_dict_free_space_bytes{name="prometheus-metrics-advanced"} |
+从单调下降变为锯齿 + 周期回弹 |
+
+2 |
+回收周期 |
+观察回弹间隔 |
+约等于 remove_expired_keys_interval（默认 3600s） |
+
+3 |
+重复样本 |
+Prometheus 抓取端日志 |
+不再出现 duplicate sample for metric |
+
+4 |
+worker CPU |
+各 worker CPU 曲线，重点看低流量时段 |
+无单 worker 100%，流量停止后能恢复 |
+
+5 |
+指标完整性 |
+配了 expire 的指标停流超过 TTL 后恢复流量，查指标输出 |
+对应标签组合重新出现 |
+
+6 |
+字典水位 |
+free_space 稳态区间 |
+不再持续下探 |
+
+八、运维建议与边界
+
+- 回收是周期性的：两次清理之间已过期条目仍占空间，锯齿低谷属正常，不要误判为没修好。
+
+- 别把清理间隔调得过小：flush_expired() 需持字典锁扫全表，耗时随条目数增长，间隔过小会换成另一种 CPU 与延迟抖动。默认 3600 秒足够，水位紧张时再考虑 600 秒。
+
+- 多实例共用同一字典要配相同间隔：回收标记存在共享 dict 中，最长的间隔会压制其他实例；reload 缩短间隔后仍需等完旧间隔。
+
+- 未配 expire 的指标永不回收：这是设计行为。水位仍偏高时应从标签基数入手（路由、调用方、状态码、后端节点组合数），必要时用 1.3.0 新增的 metric_data() / collect() label filter 只导出关心的标签组合。
+
+- 告警建议：
+
+- apisix_shared_dict_free_space_bytes / apisix_shared_dict_capacity_bytes < 20% 预警；
+
+- deriv(apisix_shared_dict_free_space_bytes[6h]) * 21600 < -1048576（6 小时累计降幅超过 1 MiB）且持续，捕捉"只降不升"的回收失效形态——阈值不能省，否则修好后的锯齿噪声也会误报；
+
+- 单 worker CPU > 90% 持续 5 分钟，捕捉死循环。
+
+九、参考资料
+
+- api7/nginx-lua-prometheus 与 LuaRocks: nginx-lua-prometheus-api7
+
+- apache/apisix issue #13658 记录了启用 expire 后 free_space 持续下降的现象
+
+- apache/apisix issue #13961 记录了升级到 1.0.0 后的 shared dict 锁竞争与 CPU 尖峰
+
+- apache/apisix issue #12275 记录了 worker 100% CPU 且无响应（PR #16 修复 add() 死循环时引用的现场）
+
+- 相关修复提交包括 845084f（PR #14）、f8d6e9f（PR #16）、5f68f6c（PR #18）、a795931（PR #23）、ae11ba1（PR #25）、869e6e0（PR #28）
+
+- 本站相关文章：API7 AI 网关升级故障复盘：流式 500 与低流量 CPU 打满、运行时行为盲区：API7 AI 网关 CPU 饱和故障的 AI 辅助复盘
+
+常见问题
+
+free_space 持续下降是内存泄漏吗？从效果上是，准确说法是共享字典的有界空间泄漏。过期条目对所有字典 API 都读作 not found，业务上已不可达，但 slab 页永不归还，可用容量单调蒸发。与堆内存泄漏的区别是它有上限（字典容量），触顶后的代价是字典写满引发的 worker 死循环，而不是 OOM。
+
+为什么回收修好了，曲线还是锯齿形而不是一条平线？这是正常的：回收按 remove_expired_keys_interval 周期执行（默认 3600 秒），两次清理之间已过期但尚未回收的条目仍占着空间，曲线因此必然呈锯齿。要确认修复生效，直接看两件事——deriv(apisix_shared_dict_free_space_bytes[6h]) 是否从持续为负变成围绕 0 波动，以及回弹间隔是否约等于 3600 秒。
+
+升级到 1.3.0 之后还需要调 remove_expired_keys_interval 吗？默认 3600 秒通常足够。只有字典水位长期偏紧时才考虑调低，例如 600 秒，因为 flush_expired() 要持有字典锁扫描全部条目，间隔越小锁开销越频繁。另外多个实例共用同一字典时必须配相同间隔，否则最长的那个会压制其他实例的回收。
+
+和之前那次"设置 expire 就 CPU 打满"是同一个问题吗？不是。那次是 1.0.0 引入的：据 apache/apisix issue #13961，疑似过期指标重登记放大了索引全量同步（resync amplification），表现为多 worker 周期性尖峰、随流量起伏；本文这次是旧库 add() 的槽位冲突死循环，表现为单 worker 恒定 100%、停流量不恢复。一个"变慢"，一个"卡死"。
+
+文章写作助手：MiMo 2.6 Flash
+
 ### AISIX 与 APISIX：架构差异、解决了哪些痛点、还缺什么
 
 - URL: https://jiankunking.com/aisix-capabilities-and-scenarios.html
@@ -11742,7 +12179,7 @@ The full copied/translated body is omitted from this machine-readable corpus; fo
 - Content type: original
 - Published: 2024-11-09
 - Updated: 2026-10-25
-- Summary: MAT（Memory Analyzer Tool）是Java内存分析利器。本文介绍如何利用MAT分析堆转储文件，定位OOM、内存泄漏等问题的根本原因。
+- Summary: 堆转储里最大的对象由谁持有？从 Eclipse MAT 的泄漏报告出发，沿支配树和 GC Roots 引用链查找占用内存的对象，再用 OQL 筛选可疑数据。
 - Categories: Java
 - Tags: Dump, Heap, JVM, Troubleshooting
 - Author: 衣舞晨风（jiankunking）
@@ -11994,7 +12431,7 @@ public class Objects4MAT &#123;
 
 对于特别明显的内存泄漏，在这里能够帮助我们迅速定位，但通常内存泄漏问题会比较隐蔽，我们需要更加复杂的分析。
 
-###　2.3. 支配树视图
+2.3. 支配树视图
 
 支配树视图对数据进行了归类，体现了对象之间的依赖关系。如图，我们通常会根据“深堆”进行倒序排序，可以很容易的看到占用内存比较高的几个对象，点击前面的箭头，即可一层层展开支配关系。
 
@@ -14060,7 +14497,7 @@ Article text:
 
 这里说的领域名词，是从命令、领域事件、执行者、查询数据里找到的名词性概念。例如，对于签订合同这个命令而言，受到影响的名词性概念是"合同"；类似地，对于合同已签订这个领域事件，是由于"合同"这个名词性概念的状态变化所导致的。
 
-##　再谈事件风暴的作用
+再谈事件风暴的作用
 
 首先我们看看领域事件的作用。从代码实现的角度来看，领域事件一般会对应一段代码逻辑，这段逻辑可能会最终改变数据库中的数据。另外，在事件驱动的架构中，一个领域事件可能会表现为一个向外部发送的异步消息。
 
@@ -14430,7 +14867,7 @@ DDD 认为，领域对象的创建逻辑也是领域层的一部分。如果创�
 
 泛化
 
-泛化（generalization）表…
+泛化（generalization）表示的是…
 
 ### DDD实战课 笔记
 
@@ -16953,7 +17390,7 @@ The full copied/translated body is omitted from this machine-readable corpus; fo
 - Content type: repost
 - Published: 2023-09-24
 - Updated: 2026-08-19
-- Summary: 架构的本质是通过合理的内部编排，保证系统高度有序，能够不断扩展，满足业务和技术的变化。本文深入分析架构的本质、分类以及如何成为一名优秀的架构师。
+- Summary: 面对不断变化的业务需求，架构师怎样判断系统的短板在哪里？从架构的分类和职责出发，讨论如何在资源约束下作出取舍，并通过沟通让团队对实施方案达成共识。
 - Categories: Architecture
 - Tags: System-Design
 - Original author: 王庆友
@@ -17098,7 +17535,7 @@ SQL注入：你的SQL是如何被注入的
 - Content type: original
 - Published: 2023-06-23
 - Updated: 2023-06-23
-- Summary: SQL99和SQL92是两种不同的SQL标准，本文主要对比两者在JOIN语法方面的区别，建议多表连接使用SQL99标准，因为层次性更强，可读性更强。
+- Summary: 用员工、部门和城市三张表对比两种连接写法。把表之间的关系放进 JOIN 的 ON 子句后，WHERE 只需描述筛选条件，含有 OR 的查询也能减少重复判断。
 - Categories: SQL
 - Tags: Query
 - Author: 衣舞晨风（jiankunking）
@@ -18692,7 +19129,7 @@ logstash-2023.05.30 0 p STARTED 1520024 410.6mb 10.138.204.193 10.138.204.193-no
 - Content type: repost
 - Published: 2023-06-03
 - Updated: 2026-10-13
-- Summary: 本文介绍腾讯ES团队如何通过FST OffHeap优化，将堆内存使用率降低80%，单节点存储量从5TB提升至50TB。重点分析FST内存占用问题及零拷贝内存OffHeap的实现方案。
+- Summary: 在腾讯 Elasticsearch 日志分析场景中，FST 为什么会成为堆内存瓶颈？这篇案例介绍团队怎样用堆外缓冲区承载索引数据，以及如何改造 FST 的读取路径。
 - Categories: Elasticsearch, Java, Performance
 - Tags: 源码
 - Original source: https://cloud.tencent.com/developer/article/1636527
@@ -28429,7 +28866,7 @@ The full copied/translated body is omitted from this machine-readable corpus; fo
 - Content type: original
 - Published: 2020-09-12
 - Updated: 2026-10-13
-- Summary: 在Kubernetes环境中，开发人员没有机器权限，无法直接获取Java Heap Dump文件。本文介绍一种将Heap Dump自动上传到OSS的解决方案。
+- Summary: 没有 Kubernetes 节点登录权限，怎样取回指定 Pod 的 Java 堆转储？从触发 jmap 到复制文件、上传 OSS，结合 Go 代码梳理后台工具的完整执行流程。
 - Categories: Java, Kubernetes
 - Tags: Dump, Heap, JVM, Pod
 - Author: 衣舞晨风（jiankunking）
@@ -30024,7 +30461,7 @@ The full copied/translated body is omitted from this machine-readable corpus; fo
 - Content type: original
 - Published: 2020-08-12
 - Updated: 2026-10-13
-- Summary: ReentrantLock获取锁时会自旋吗？可重入次数有上限吗？本文基于JDK 12源码分析ReentrantLock的重入机制和自旋策略。
+- Summary: 沿 JDK 12 的 ReentrantLock 源码，比较公平锁与非公平锁首次获取失败后的路径，再进入 AQS 查看排队、重试与阻塞的时机，以及重入计数如何检查溢出。
 - Categories: Java
 - Tags: AQS
 - Author: 衣舞晨风（jiankunking）
@@ -30241,7 +30678,7 @@ The full copied/translated body is omitted from this machine-readable corpus; fo
 - Content type: original
 - Published: 2020-06-20
 - Updated: 2026-11-28
-- Summary: 云原生时代，Spring Boot应用面临启动慢、内存占用大的挑战。本文探讨如何利用GraalVM实现原生编译，提升Java应用的云原生适配能力。
+- Summary: 延迟初始化能缩短多少启动时间，编译成原生镜像又要付出什么代价？结合本地启动测试与早期的 spring-graalvm-native 项目，梳理 Spring Boot、AOT 和 GraalVM 的关系。
 - Categories: Java
 - Tags: Cloud Native, Spring
 - Author: 衣舞晨风（jiankunking）
@@ -32735,7 +33172,7 @@ X字节转换成MB、GB等
 - Content type: original
 - Published: 2019-11-22
 - Updated: 2026-08-19
-- Summary: 伪共享（False Sharing）是多处理器系统中的性能杀手，当多个线程修改同一缓存行中的不同变量时，会导致缓存行频繁失效，严重影响性能。本文详解伪共享的原理、影响及解决方案。
+- Summary: 两个线程各写自己的变量，为什么仍会互相拖慢？从缓存行失效解释 Java 伪共享，分析如何用 @Contended 隔离频繁写入的字段，以及字段布局对缓存局部性的影响。
 - Categories: Java
 - Tags: Concurrent, Memory-Management
 - Author: 衣舞晨风（jiankunking）
@@ -42176,7 +42613,7 @@ https://jiankunking.com/java-volatile-keyword.html
 - Content type: original
 - Published: 2018-04-06
 - Updated: 2026-08-19
-- Summary: 基于JDK 9分析Lambda表达式的实现原理，包括函数式接口、invokedynamic指令、LambdaMetafactory等核心机制。
+- Summary: 编译器会怎样处理一段 Java Lambda 表达式？结合 JDK 9 的字节码，跟踪 invokedynamic 调用点和 LambdaMetafactory 如何把方法实现连接到函数式接口。
 - Categories: Java
 - Tags: Lambda
 - Author: 衣舞晨风（jiankunking）
@@ -45468,7 +45905,7 @@ final Node<K,V> getNode(int hash, Object key) &#123;
 - Content type: original
 - Published: 2016-08-07
 - Updated: 2026-08-19
-- Summary: 代理是一种常用的设计模式，其目的就是为其他对象提供一个代理以控制对某个对象的访问。本文详细分析JDK动态代理的使用方式及底层实现原理，通过源码追踪揭示动态代理的奥秘。
+- Summary: 调用接口方法时，代码如何进入 InvocationHandler？沿 JDK 动态代理的创建过程，跟踪类加载器、接口列表和调用处理器如何共同生成并初始化代理对象。
 - Categories: Java
 - Tags: AOP
 - Author: 衣舞晨风（jiankunking）

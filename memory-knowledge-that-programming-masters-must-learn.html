@@ -18,7 +18,7 @@
 <link rel="stylesheet" href="/lib/@fortawesome/fontawesome-free/css/all.min.css">
   <link rel="stylesheet" href="/lib/@fancyapps/ui/dist/fancybox/fancybox.css">
 
-<script class="next-config" data-name="main" type="application/json">{"hostname":"jiankunking.com","root":"/","images":"/images","scheme":"Mist","darkmode":false,"version":"8.29.1","exturl":false,"sidebar":{"position":"left","width_expanded":320,"width_dual_column":240,"display":"hide","padding":18,"offset":12},"hljswrap":true,"codeblock":{"theme":{"light":"default","dark":"stackoverflow-dark"},"prism":{"light":"prism","dark":"prism-dark"},"copy_button":{"enable":true,"style":"mac","show_result":true},"fold":{"enable":false,"height":500},"language":false},"bookmark":{"enable":false,"color":"#222","save":"auto"},"mediumzoom":false,"lazyload":false,"pangu":false,"comments":{"style":"tabs","active":"giscus","storage":true,"lazyload":true,"nav":null,"activeClass":"giscus"},"stickytabs":false,"motion":{"enable":false,"async":false,"duration":200,"transition":{"menu_item":"fadeInDown","post_block":"fadeIn","post_header":"fadeInDown","post_body":"fadeInDown","coll_header":"fadeInLeft","sidebar":"fadeInUp"}},"i18n":{"placeholder":"搜索...","empty":"没有找到任何搜索结果：${query}","hits_time":"找到 ${hits} 个搜索结果（用时 ${time} 毫秒）","hits":"找到 ${hits} 个搜索结果"},"path":"/search.json","localsearch":{"enable":true,"top_n_per_article":1,"unescape":false,"preload":false}}</script><script src="/js/config.js" defer></script>
+<script class="next-config" data-name="main" type="application/json">{"hostname":"jiankunking.com","root":"/","images":"/images","scheme":"Mist","darkmode":false,"version":"8.29.1","exturl":false,"sidebar":{"position":"left","width_expanded":320,"width_dual_column":240,"display":"hide","padding":18,"offset":12},"hljswrap":true,"codeblock":{"theme":{"light":"default","dark":"stackoverflow-dark"},"prism":{"light":"prism","dark":"prism-dark"},"copy_button":{"enable":true,"style":"mac","show_result":true},"fold":{"enable":true,"height":500},"language":false},"bookmark":{"enable":false,"color":"#222","save":"auto"},"mediumzoom":false,"lazyload":false,"pangu":false,"comments":{"style":"tabs","active":"giscus","storage":true,"lazyload":true,"nav":null,"activeClass":"giscus"},"stickytabs":false,"motion":{"enable":false,"async":false,"duration":200,"transition":{"menu_item":"fadeInDown","post_block":"fadeIn","post_header":"fadeInDown","post_body":"fadeInDown","coll_header":"fadeInLeft","sidebar":"fadeInUp"}},"i18n":{"placeholder":"搜索...","empty":"没有找到任何搜索结果：${query}","hits_time":"找到 ${hits} 个搜索结果（用时 ${time} 毫秒）","hits":"找到 ${hits} 个搜索结果"},"path":"/search.json","localsearch":{"enable":true,"top_n_per_article":1,"unescape":false,"preload":false}}</script><script src="/js/config.js" defer></script>
 
     <meta name="description" content="《编程高手必学的内存知识》学习笔记，涵盖虚拟内存、页表、进程地址空间、栈与堆、静态与动态链接、页中断、JIT、CPU Cache与MESI协议等核心概念。">
 <meta property="og:type" content="article">
@@ -190,7 +190,7 @@
   <nav class="site-state">
       <div class="site-state-item site-state-posts">
         <a href="/archives/">
-          <span class="site-state-item-count">179</span>
+          <span class="site-state-item-count">180</span>
           <span class="site-state-item-name">日志</span>
         </a>
       </div>
@@ -340,7 +340,7 @@
         <i class="far fa-clock"></i>
       </span>
       <span class="post-meta-item-text">阅读时长 &asymp;</span>
-      <span>3 分钟</span>
+      <span>3 分钟（不含代码块）</span>
     </span>
 </div>
 
@@ -364,18 +364,18 @@
 第二，PTE中除了物理地址之外，还有一些标记属性的比特，比如控制一个页的读写权限，标记该页是否存在等。在内存访问方面，操作系统提供了更好的安全性。</p>
 <p>另外，虚拟内存可以充分使用CPU提供的机制来完成很多重要的任务。例如，fork借用写保护来实现写时复制，JVM中借用改变某一个页的读权限来实现safepoint查询等等。</p>
 <p>由于CPU对内存提供了更多保护的能力，所以X86架构的CPU把这种工作模式称为保护模式，与可以直接访问物理内存的实模式形成了对比。</p>
-<p><a href="/attachments/编程高手必学的内存知识/01为什么可用内存会远超物理内存？.pdf" target="_blank" rel="noopener noreferrer">为什么可用内存会远超物理内存？</a></p>
+<p><a href="/attachments/编程高手必学的内存知识/01为什么可用内存会远超物理内存？.pdf" target="_blank" rel="noopener noreferrer">为什么可用内存会远超物理内存？ <span class="attachment-size">(PDF · 7.2 MB)</span></a></p>
 <h2 id="X86体系结构中的实模式和保护模式">X86体系结构中的实模式和保护模式</h2>
 <p>8086是16位的CPU，我们称8086的工作模式为实模式，它的特点是直接操作物理内存，内存管理容易出错，要十分小心，代码编写和调试都很困难。</p>
 <p>之后出现的i386，则采用了和实模式不同的保护模式。相比实模式，i386中的保护模式，采用了页式管理，但它没有彻底放弃8086的段式管理，而是将段寄存器中的值由段基址变成了段选择子。段选择子本质是GDT表的下标值，段基址都转移到GDT中去了。</p>
 <p>段式管理负责将逻辑地址转换为线性地址，或者称为虚拟地址，页式管理负责将线性地址映射到物理地址。i386的保护模式采用了段页式混合管理的模式，兼具了段式管理和页式管理的优点。</p>
 <p>除了段页式内存管理这个不同之外，保护模式和实模式的区别还体现在中断描述符表（IDT）上。IDT是保护模式的一个重要组成部分，它保存着 i386 中断服务程序的入口地址。</p>
 <p>8086和i386对X86架构的CPU影响巨大。直到今天，X86架构的CPU在上电以后，为了与8086保持兼容，还是运行在16位实模式下，也就是说所有访存指令访问的都是物理内存地址。在启动操作系统后，才会切换到保护模式下进行工作。</p>
-<p><a href="/attachments/编程高手必学的内存知识/02X86体系结构中的实模式和保护模式.pdf" target="_blank" rel="noopener noreferrer">X86体系结构中的实模式和保护模式</a></p>
+<p><a href="/attachments/编程高手必学的内存知识/02X86体系结构中的实模式和保护模式.pdf" target="_blank" rel="noopener noreferrer">X86体系结构中的实模式和保护模式 <span class="attachment-size">(PDF · 5.6 MB)</span></a></p>
 <h2 id="内存布局：应用程序是如何安排数据的？">内存布局：应用程序是如何安排数据的？</h2>
 <h3 id="IA-32机器上的Linux进程内存布局">IA-32机器上的Linux进程内存布局</h3>
 <p>在32位机器上，每个进程都具有4GB的寻址能力。Linux系统会默认将高地址的1GB空间分配给内核，剩余的低3GB是用户可以使用的用户空间。下图是32位机器上Linux进程的一个典型的内存布局。在实践中，我们可以通过cat /proc/pid/maps来查看某个进程的实际虚拟内存布局。</p>
-<p><img src="/images/memory-knowledge-that-programming-masters-must-learn/1-optimized.webp" alt="IA-32机器上的Linux进程内存布局" loading="eager" fetchpriority="high" decoding="async" width="2284" height="1808" srcset="/images/memory-knowledge-that-programming-masters-must-learn/1-optimized-480w.webp 480w, /images/memory-knowledge-that-programming-masters-must-learn/1-optimized-800w.webp 800w, /images/memory-knowledge-that-programming-masters-must-learn/1-optimized-1200w.webp 1200w, /images/memory-knowledge-that-programming-masters-must-learn/1-optimized.webp 1920w" sizes="(max-width: 767px) 100vw, (max-width: 1199px) 700px, (max-width: 1599px) 800px, 900px"></p>
+<p><img src="/images/memory-knowledge-that-programming-masters-must-learn/1-optimized.webp" alt="IA-32机器上的Linux进程内存布局" loading="lazy" decoding="async" width="2284" height="1808" srcset="/images/memory-knowledge-that-programming-masters-must-learn/1-optimized-480w.webp 480w, /images/memory-knowledge-that-programming-masters-must-learn/1-optimized-800w.webp 800w, /images/memory-knowledge-that-programming-masters-must-learn/1-optimized-1200w.webp 1200w, /images/memory-knowledge-that-programming-masters-must-learn/1-optimized.webp 1920w" sizes="(max-width: 767px) 100vw, (max-width: 1199px) 700px, (max-width: 1599px) 800px, 900px"></p>
 <blockquote>
 <p>BSS 段这个缩写名字是Block Started by Symbol，但很多人可能更喜欢把它记作Better Save Space的缩写。</p>
 </blockquote>
@@ -385,53 +385,53 @@
 <h3 id="Intel-64机器上的Linux进程内存布局">Intel 64机器上的Linux进程内存布局</h3>
 <p><img src="/images/memory-knowledge-that-programming-masters-must-learn/2-optimized.webp" alt="Intel 64机器上的Linux进程内存布局" loading="lazy" decoding="async" width="2284" height="1578" srcset="/images/memory-knowledge-that-programming-masters-must-learn/2-optimized-480w.webp 480w, /images/memory-knowledge-that-programming-masters-must-learn/2-optimized-800w.webp 800w, /images/memory-knowledge-that-programming-masters-must-learn/2-optimized-1200w.webp 1200w, /images/memory-knowledge-that-programming-masters-must-learn/2-optimized.webp 1920w" sizes="(max-width: 767px) 100vw, (max-width: 1199px) 700px, (max-width: 1599px) 800px, 900px"></p>
 <p>从图中你可以看到，在用户空间和内核空间之间有一个巨大的内存空洞。这块空间之所以用更深颜色来区分，是因为这块空间的不可访问是由CPU来保证的（这里的地址都不满足Intel 64的Canonical form）。</p>
-<p><a href="/attachments/编程高手必学的内存知识/03内存布局：应用程序是如何安排数据的？.pdf" target="_blank" rel="noopener noreferrer">内存布局：应用程序是如何安排数据的？</a></p>
+<p><a href="/attachments/编程高手必学的内存知识/03内存布局：应用程序是如何安排数据的？.pdf" target="_blank" rel="noopener noreferrer">内存布局：应用程序是如何安排数据的？ <span class="attachment-size">(PDF · 6.8 MB)</span></a></p>
 <h2 id="深入理解栈：从CPU和函数的视角看栈的管理">深入理解栈：从CPU和函数的视角看栈的管理</h2>
-<p><a href="/attachments/编程高手必学的内存知识/04深入理解栈：从CPU和函数的视角看栈的管理.pdf" target="_blank" rel="noopener noreferrer">深入理解栈：从CPU和函数的视角看栈的管理</a></p>
+<p><a href="/attachments/编程高手必学的内存知识/04深入理解栈：从CPU和函数的视角看栈的管理.pdf" target="_blank" rel="noopener noreferrer">深入理解栈：从CPU和函数的视角看栈的管理 <span class="attachment-size">(PDF · 10.3 MB)</span></a></p>
 <h2 id="栈的魔法：从栈切换的角度理解进程和协程">栈的魔法：从栈切换的角度理解进程和协程</h2>
 <p>栈切换的核心就是栈指针rsp寄存器的切换，只要我们想办法把rsp切换了就相当于换了执行单元的上下文环境。</p>
-<p><a href="/attachments/编程高手必学的内存知识/05栈的魔法：从栈切换的角度理解进程和协程.pdf" target="_blank" rel="noopener noreferrer">栈的魔法：从栈切换的角度理解进程和协程</a></p>
+<p><a href="/attachments/编程高手必学的内存知识/05栈的魔法：从栈切换的角度理解进程和协程.pdf" target="_blank" rel="noopener noreferrer">栈的魔法：从栈切换的角度理解进程和协程 <span class="attachment-size">(PDF · 7.1 MB)</span></a></p>
 <h2 id="静态链接：变量与内存地址是如何映射的？">静态链接：变量与内存地址是如何映射的？</h2>
 <p>在GNU/linux 下，GNU的binutils提供了一系列编程语言的工具程序，用来查看不同格式下的目标文件。今天我要给你重点介绍两个工具：readelf和objdump，这两个工具可以用来解析和读取上一节编译阶段生成的目标文件信息。</p>
 <p>一般情况下，我在对二进制文件进行反汇编时会使用objdump工具，因为readelf工具没有提供反汇编的能力，它更多是用来解析二进制文件信息。</p>
 <p>从源文件生成二进制可执行文件，这一过程主要包含了编译和链接两个步骤。其中，编译的作用是生成性能优越的机器码。对于编译单元内部的静态函数，可以在编译时通过相对地址的办法，生成call指令，因为无论将来调用者和被调用者被安置到什么地方，它们之间的相对距离不会发生变化。</p>
 <p>而其他类型的变量和函数在编译时，编译器并不知道它们的最终地址，所以只能使用占位符（比如 0）来临时代替目标地址。</p>
 <p>而链接器的任务是为所有变量和函数分配地址，并把被分配到的地址回写到调用者处。链接的过程主要分为两步，第一步是多文件合并，同时为符号分配地址，第二步则是将符号的地址回写到引用它的地方。其中，地址回写有一个专门的名字叫做重定位。重定位的过程依赖目标文件中的重定位表。</p>
-<p><a href="/attachments/编程高手必学的内存知识/06静态链接：变量与内存地址是如何映射的？.pdf" target="_blank" rel="noopener noreferrer">静态链接：变量与内存地址是如何映射的？</a></p>
+<p><a href="/attachments/编程高手必学的内存知识/06静态链接：变量与内存地址是如何映射的？.pdf" target="_blank" rel="noopener noreferrer">静态链接：变量与内存地址是如何映射的？ <span class="attachment-size">(PDF · 6.4 MB)</span></a></p>
 <h2 id="动态链接（上）：地址无关代码是如何生成的？">动态链接（上）：地址无关代码是如何生成的？</h2>
-<p><a href="/attachments/编程高手必学的内存知识/07动态链接（上）：地址无关代码是如何生成的？.pdf" target="_blank" rel="noopener noreferrer">动态链接（上）：地址无关代码是如何生成的？</a></p>
+<p><a href="/attachments/编程高手必学的内存知识/07动态链接（上）：地址无关代码是如何生成的？.pdf" target="_blank" rel="noopener noreferrer">动态链接（上）：地址无关代码是如何生成的？ <span class="attachment-size">(PDF · 14.7 MB)</span></a></p>
 <h2 id="动态链接（下）：延迟绑定与动态链接器是什么？">动态链接（下）：延迟绑定与动态链接器是什么？</h2>
-<p><a href="/attachments/编程高手必学的内存知识/08动态链接（下）：延迟绑定与动态链接器是什么？.pdf" target="_blank" rel="noopener noreferrer">动态链接（下）：延迟绑定与动态链接器是什么？</a></p>
+<p><a href="/attachments/编程高手必学的内存知识/08动态链接（下）：延迟绑定与动态链接器是什么？.pdf" target="_blank" rel="noopener noreferrer">动态链接（下）：延迟绑定与动态链接器是什么？ <span class="attachment-size">(PDF · 7.8 MB)</span></a></p>
 <h2 id="深入理解堆：malloc和内存池是怎么回事？">深入理解堆：malloc和内存池是怎么回事？</h2>
-<p><a href="/attachments/编程高手必学的内存知识/09深入理解堆：malloc和内存池是怎么回事？.pdf" target="_blank" rel="noopener noreferrer">深入理解堆：malloc和内存池是怎么回事？？</a></p>
+<p><a href="/attachments/编程高手必学的内存知识/09深入理解堆：malloc和内存池是怎么回事？.pdf" target="_blank" rel="noopener noreferrer">深入理解堆：malloc和内存池是怎么回事？？ <span class="attachment-size">(PDF · 10.5 MB)</span></a></p>
 <h2 id="页中断：fork、mmap背后的保护神">页中断：fork、mmap背后的保护神</h2>
-<p><a href="/attachments/编程高手必学的内存知识/10页中断：fork、mmap背后的保护神.pdf" target="_blank" rel="noopener noreferrer">页中断：fork、mmap背后的保护神</a></p>
+<p><a href="/attachments/编程高手必学的内存知识/10页中断：fork、mmap背后的保护神.pdf" target="_blank" rel="noopener noreferrer">页中断：fork、mmap背后的保护神 <span class="attachment-size">(PDF · 7.3 MB)</span></a></p>
 <h2 id="即时编译：高性能JVM的核心秘密">即时编译：高性能JVM的核心秘密</h2>
-<p><a href="/attachments/编程高手必学的内存知识/11即时编译：高性能JVM的核心秘密.pdf" target="_blank" rel="noopener noreferrer">即时编译：高性能JVM的核心秘密</a></p>
+<p><a href="/attachments/编程高手必学的内存知识/11即时编译：高性能JVM的核心秘密.pdf" target="_blank" rel="noopener noreferrer">即时编译：高性能JVM的核心秘密 <span class="attachment-size">(PDF · 11.2 MB)</span></a></p>
 <h2 id="内存虚拟化：云原生时代的奠基者">内存虚拟化：云原生时代的奠基者</h2>
-<p><a href="/attachments/编程高手必学的内存知识/12内存虚拟化：云原生时代的奠基者.pdf" target="_blank" rel="noopener noreferrer">内存虚拟化：云原生时代的奠基者</a></p>
+<p><a href="/attachments/编程高手必学的内存知识/12内存虚拟化：云原生时代的奠基者.pdf" target="_blank" rel="noopener noreferrer">内存虚拟化：云原生时代的奠基者 <span class="attachment-size">(PDF · 4.5 MB)</span></a></p>
 <h2 id="存储电路：计算机存储芯片的电路结构是怎样的？">存储电路：计算机存储芯片的电路结构是怎样的？</h2>
-<p><a href="/attachments/编程高手必学的内存知识/13存储电路：计算机存储芯片的电路结构是怎样的？.pdf" target="_blank" rel="noopener noreferrer">存储电路：计算机存储芯片的电路结构是怎样的？</a></p>
+<p><a href="/attachments/编程高手必学的内存知识/13存储电路：计算机存储芯片的电路结构是怎样的？.pdf" target="_blank" rel="noopener noreferrer">存储电路：计算机存储芯片的电路结构是怎样的？ <span class="attachment-size">(PDF · 11.1 MB)</span></a></p>
 <h2 id="CPUCache：访存速度是如何大幅提升的？">CPUCache：访存速度是如何大幅提升的？</h2>
-<p><a href="/attachments/编程高手必学的内存知识/14CPUCache：访存速度是如何大幅提升的？.pdf" target="_blank" rel="noopener noreferrer">CPUCache：访存速度是如何大幅提升的？</a></p>
+<p><a href="/attachments/编程高手必学的内存知识/14CPUCache：访存速度是如何大幅提升的？.pdf" target="_blank" rel="noopener noreferrer">CPUCache：访存速度是如何大幅提升的？ <span class="attachment-size">(PDF · 7.1 MB)</span></a></p>
 <h2 id="MESI协议：多核CPU是如何同步高速缓存的？">MESI协议：多核CPU是如何同步高速缓存的？</h2>
-<p><a href="/attachments/编程高手必学的内存知识/15MESI协议：多核CPU是如何同步高速缓存的？.pdf" target="_blank" rel="noopener noreferrer">MESI协议：多核CPU是如何同步高速缓存的？</a></p>
+<p><a href="/attachments/编程高手必学的内存知识/15MESI协议：多核CPU是如何同步高速缓存的？.pdf" target="_blank" rel="noopener noreferrer">MESI协议：多核CPU是如何同步高速缓存的？ <span class="attachment-size">(PDF · 8.0 MB)</span></a></p>
 <h2 id="内存模型：有了MESI为什么还需要内存屏障？">内存模型：有了MESI为什么还需要内存屏障？</h2>
-<p><a href="/attachments/编程高手必学的内存知识/16内存模型：有了MESI为什么还需要内存屏障？.pdf" target="_blank" rel="noopener noreferrer">内存模型：有了MESI为什么还需要内存屏障？</a></p>
+<p><a href="/attachments/编程高手必学的内存知识/16内存模型：有了MESI为什么还需要内存屏障？.pdf" target="_blank" rel="noopener noreferrer">内存模型：有了MESI为什么还需要内存屏障？ <span class="attachment-size">(PDF · 8.9 MB)</span></a></p>
 <h2 id="NUMA：非均匀访存带来了哪些提升与挑战？">NUMA：非均匀访存带来了哪些提升与挑战？</h2>
-<p><a href="/attachments/编程高手必学的内存知识/17NUMA：非均匀访存带来了哪些提升与挑战？.pdf" target="_blank" rel="noopener noreferrer">NUMA：非均匀访存带来了哪些提升与挑战？</a></p>
+<p><a href="/attachments/编程高手必学的内存知识/17NUMA：非均匀访存带来了哪些提升与挑战？.pdf" target="_blank" rel="noopener noreferrer">NUMA：非均匀访存带来了哪些提升与挑战？ <span class="attachment-size">(PDF · 4.4 MB)</span></a></p>
 <h2 id="Java内存模型：Java中的volatile有什么用？">Java内存模型：Java中的volatile有什么用？</h2>
-<p><a href="/attachments/编程高手必学的内存知识/18Java内存模型：Java中的volatile有什么用？.pdf" target="_blank" rel="noopener noreferrer">Java内存模型：Java中的volatile有什么用？</a></p>
+<p><a href="/attachments/编程高手必学的内存知识/18Java内存模型：Java中的volatile有什么用？.pdf" target="_blank" rel="noopener noreferrer">Java内存模型：Java中的volatile有什么用？ <span class="attachment-size">(PDF · 6.6 MB)</span></a></p>
 <h2 id="Scavenge：基于copy的垃圾回收算法">Scavenge：基于copy的垃圾回收算法</h2>
-<p><a href="/attachments/编程高手必学的内存知识/20Scavenge：基于copy的垃圾回收算法.pdf" target="_blank" rel="noopener noreferrer">Scavenge：基于copy的垃圾回收算法</a></p>
+<p><a href="/attachments/编程高手必学的内存知识/20Scavenge：基于copy的垃圾回收算法.pdf" target="_blank" rel="noopener noreferrer">Scavenge：基于copy的垃圾回收算法 <span class="attachment-size">(PDF · 5.7 MB)</span></a></p>
 <h2 id="分代算法：基于生命周期的内存管理">分代算法：基于生命周期的内存管理</h2>
-<p><a href="/attachments/编程高手必学的内存知识/21分代算法：基于生命周期的内存管理.pdf" target="_blank" rel="noopener noreferrer">分代算法：基于生命周期的内存管理</a></p>
+<p><a href="/attachments/编程高手必学的内存知识/21分代算法：基于生命周期的内存管理.pdf" target="_blank" rel="noopener noreferrer">分代算法：基于生命周期的内存管理 <span class="attachment-size">(PDF · 5.2 MB)</span></a></p>
 <h2 id="G1GC：分区回收算法说的是什么？">G1GC：分区回收算法说的是什么？</h2>
-<p><a href="/attachments/编程高手必学的内存知识/22G1GC：分区回收算法说的是什么？.pdf" target="_blank" rel="noopener noreferrer">G1GC：分区回收算法说的是什么？</a></p>
+<p><a href="/attachments/编程高手必学的内存知识/22G1GC：分区回收算法说的是什么？.pdf" target="_blank" rel="noopener noreferrer">G1GC：分区回收算法说的是什么？ <span class="attachment-size">(PDF · 5.6 MB)</span></a></p>
 <h2 id="PauselessGC：挑战无暂停的垃圾回收">PauselessGC：挑战无暂停的垃圾回收</h2>
-<p><a href="/attachments/编程高手必学的内存知识/23PauselessGC：挑战无暂停的垃圾回收.pdf" target="_blank" rel="noopener noreferrer">PauselessGC：挑战无暂停的垃圾回收</a></p>
+<p><a href="/attachments/编程高手必学的内存知识/23PauselessGC：挑战无暂停的垃圾回收.pdf" target="_blank" rel="noopener noreferrer">PauselessGC：挑战无暂停的垃圾回收 <span class="attachment-size">(PDF · 4.9 MB)</span></a></p>
 <h2 id="GC实例：Python和Go的内存管理机制是怎样的？">GC实例：Python和Go的内存管理机制是怎样的？</h2>
-<p><a href="/attachments/编程高手必学的内存知识/24GC实例：Python和Go的内存管理机制是怎样的？.pdf" target="_blank" rel="noopener noreferrer">GC实例：Python和Go的内存管理机制是怎样的？</a></p>
+<p><a href="/attachments/编程高手必学的内存知识/24GC实例：Python和Go的内存管理机制是怎样的？.pdf" target="_blank" rel="noopener noreferrer">GC实例：Python和Go的内存管理机制是怎样的？ <span class="attachment-size">(PDF · 6.8 MB)</span></a></p>
 
     </div>
 
@@ -453,11 +453,11 @@
   </div>
   <ul class="post-discovery__list">
     
-    <li><a href="/the-garbage-collection-handbook-the-art-of-automatic-memory-management.html">垃圾回收算法手册：自动内存管理的艺术 笔记</a><p>同标签：Memory-Management</p></li>
-    
     <li><a href="/zgc-uncommit-unused-memory.html">[译]ZGC: 未使用堆内存归还操作系统</a><p>同标签：Memory-Management</p></li>
     
     <li><a href="/java-threadlocal.html">Java ThreadLocal</a><p>同标签：Memory-Management</p></li>
+    
+    <li><a href="/the-garbage-collection-handbook-the-art-of-automatic-memory-management.html">垃圾回收算法手册：自动内存管理的艺术 笔记</a><p>同标签：Memory-Management</p></li>
     
   </ul>
   <p class="post-discovery__contact">也在处理类似问题？<a href="/about/#contact">联系我交流</a>，可以附上脱敏后的版本、现象和排查过程。</p>
@@ -596,7 +596,7 @@
     <span class="post-meta-item-icon">
       <i class="fa fa-chart-line"></i>
     </span>
-    <span title="站点总字数">954k</span>
+    <span title="站点总字数">963k</span>
   </span>
 </div>
 <div class="busuanzi-count">

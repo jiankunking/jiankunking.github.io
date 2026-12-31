@@ -18,7 +18,7 @@
 <link rel="stylesheet" href="/lib/@fortawesome/fontawesome-free/css/all.min.css">
   <link rel="stylesheet" href="/lib/@fancyapps/ui/dist/fancybox/fancybox.css">
 
-<script class="next-config" data-name="main" type="application/json">{"hostname":"jiankunking.com","root":"/","images":"/images","scheme":"Mist","darkmode":false,"version":"8.29.1","exturl":false,"sidebar":{"position":"left","width_expanded":320,"width_dual_column":240,"display":"hide","padding":18,"offset":12},"hljswrap":true,"codeblock":{"theme":{"light":"default","dark":"stackoverflow-dark"},"prism":{"light":"prism","dark":"prism-dark"},"copy_button":{"enable":true,"style":"mac","show_result":true},"fold":{"enable":false,"height":500},"language":false},"bookmark":{"enable":false,"color":"#222","save":"auto"},"mediumzoom":false,"lazyload":false,"pangu":false,"comments":{"style":"tabs","active":"giscus","storage":true,"lazyload":true,"nav":null,"activeClass":"giscus"},"stickytabs":false,"motion":{"enable":false,"async":false,"duration":200,"transition":{"menu_item":"fadeInDown","post_block":"fadeIn","post_header":"fadeInDown","post_body":"fadeInDown","coll_header":"fadeInLeft","sidebar":"fadeInUp"}},"i18n":{"placeholder":"搜索...","empty":"没有找到任何搜索结果：${query}","hits_time":"找到 ${hits} 个搜索结果（用时 ${time} 毫秒）","hits":"找到 ${hits} 个搜索结果"},"path":"/search.json","localsearch":{"enable":true,"top_n_per_article":1,"unescape":false,"preload":false}}</script><script src="/js/config.js" defer></script>
+<script class="next-config" data-name="main" type="application/json">{"hostname":"jiankunking.com","root":"/","images":"/images","scheme":"Mist","darkmode":false,"version":"8.29.1","exturl":false,"sidebar":{"position":"left","width_expanded":320,"width_dual_column":240,"display":"hide","padding":18,"offset":12},"hljswrap":true,"codeblock":{"theme":{"light":"default","dark":"stackoverflow-dark"},"prism":{"light":"prism","dark":"prism-dark"},"copy_button":{"enable":true,"style":"mac","show_result":true},"fold":{"enable":true,"height":500},"language":false},"bookmark":{"enable":false,"color":"#222","save":"auto"},"mediumzoom":false,"lazyload":false,"pangu":false,"comments":{"style":"tabs","active":"giscus","storage":true,"lazyload":true,"nav":null,"activeClass":"giscus"},"stickytabs":false,"motion":{"enable":false,"async":false,"duration":200,"transition":{"menu_item":"fadeInDown","post_block":"fadeIn","post_header":"fadeInDown","post_body":"fadeInDown","coll_header":"fadeInLeft","sidebar":"fadeInUp"}},"i18n":{"placeholder":"搜索...","empty":"没有找到任何搜索结果：${query}","hits_time":"找到 ${hits} 个搜索结果（用时 ${time} 毫秒）","hits":"找到 ${hits} 个搜索结果"},"path":"/search.json","localsearch":{"enable":true,"top_n_per_article":1,"unescape":false,"preload":false}}</script><script src="/js/config.js" defer></script>
 
     <meta name="description" content="转载Raft一致性算法扩展论文中文译文，介绍领导者选举、日志复制、安全性保障和成员变更机制，帮助理解这一易于理解的一致性算法的设计思路与推导过程。">
 <meta property="og:type" content="article">
@@ -205,7 +205,7 @@
   <nav class="site-state">
       <div class="site-state-item site-state-posts">
         <a href="/archives/">
-          <span class="site-state-item-count">179</span>
+          <span class="site-state-item-count">180</span>
           <span class="site-state-item-name">日志</span>
         </a>
       </div>
@@ -346,7 +346,7 @@
         <i class="far fa-clock"></i>
       </span>
       <span class="post-meta-item-text">阅读时长 &asymp;</span>
-      <span>27 分钟</span>
+      <span>27 分钟（不含代码块）</span>
     </span>
 </div>
 
@@ -365,27 +365,27 @@
 <span id="more"></span>
 <h2 id="寻找一种易于理解的一致性算法（扩展版）">寻找一种易于理解的一致性算法（扩展版）</h2>
 <ul>
-<li><a href="#%E5%AF%BB%E6%89%BE%E4%B8%80%E7%A7%8D%E6%98%93%E4%BA%8E%E7%90%86%E8%A7%A3%E7%9A%84%E4%B8%80%E8%87%B4%E6%80%A7%E7%AE%97%E6%B3%95%E6%89%A9%E5%B1%95%E7%89%88">寻找一种易于理解的一致性算法（扩展版）</a>
+<li><a href="#%E5%AF%BB%E6%89%BE%E4%B8%80%E7%A7%8D%E6%98%93%E4%BA%8E%E7%90%86%E8%A7%A3%E7%9A%84%E4%B8%80%E8%87%B4%E6%80%A7%E7%AE%97%E6%B3%95%EF%BC%88%E6%89%A9%E5%B1%95%E7%89%88%EF%BC%89">寻找一种易于理解的一致性算法（扩展版）</a>
 <ul>
 <li><a href="#%E6%91%98%E8%A6%81">摘要</a></li>
 <li><a href="#1-%E4%BB%8B%E7%BB%8D">1 介绍</a></li>
 <li><a href="#2-%E5%A4%8D%E5%88%B6%E7%8A%B6%E6%80%81%E6%9C%BA">2 复制状态机</a></li>
-<li><a href="#3-paxos-%E7%AE%97%E6%B3%95%E7%9A%84%E9%97%AE%E9%A2%98">3 Paxos 算法的问题</a></li>
+<li><a href="#3-Paxos-%E7%AE%97%E6%B3%95%E7%9A%84%E9%97%AE%E9%A2%98">3 Paxos 算法的问题</a></li>
 <li><a href="#4-%E4%B8%BA%E4%BA%86%E5%8F%AF%E7%90%86%E8%A7%A3%E6%80%A7%E7%9A%84%E8%AE%BE%E8%AE%A1">4 为了可理解性的设计</a></li>
-<li><a href="#5-raft-%E4%B8%80%E8%87%B4%E6%80%A7%E7%AE%97%E6%B3%95">5 Raft 一致性算法</a>
+<li><a href="#5-Raft-%E4%B8%80%E8%87%B4%E6%80%A7%E7%AE%97%E6%B3%95">5 Raft 一致性算法</a>
 <ul>
-<li><a href="#51-raft-%E5%9F%BA%E7%A1%80">5.1 Raft 基础</a></li>
-<li><a href="#52-%E9%A2%86%E5%AF%BC%E4%BA%BA%E9%80%89%E4%B8%BE">5.2 领导人选举</a></li>
-<li><a href="#53-%E6%97%A5%E5%BF%97%E5%A4%8D%E5%88%B6">5.3 日志复制</a></li>
-<li><a href="#54-%E5%AE%89%E5%85%A8%E6%80%A7">5.4 安全性</a>
+<li><a href="#5-1-Raft-%E5%9F%BA%E7%A1%80">5.1 Raft 基础</a></li>
+<li><a href="#5-2-%E9%A2%86%E5%AF%BC%E4%BA%BA%E9%80%89%E4%B8%BE">5.2 领导人选举</a></li>
+<li><a href="#5-3-%E6%97%A5%E5%BF%97%E5%A4%8D%E5%88%B6">5.3 日志复制</a></li>
+<li><a href="#5-4-%E5%AE%89%E5%85%A8%E6%80%A7">5.4 安全性</a>
 <ul>
-<li><a href="#541-%E9%80%89%E4%B8%BE%E9%99%90%E5%88%B6">5.4.1 选举限制</a></li>
-<li><a href="#542-%E6%8F%90%E4%BA%A4%E4%B9%8B%E5%89%8D%E4%BB%BB%E6%9C%9F%E5%86%85%E7%9A%84%E6%97%A5%E5%BF%97%E6%9D%A1%E7%9B%AE">5.4.2 提交之前任期内的日志条目</a></li>
-<li><a href="#543-%E5%AE%89%E5%85%A8%E6%80%A7%E8%AE%BA%E8%AF%81">5.4.3 安全性论证</a></li>
+<li><a href="#5-4-1-%E9%80%89%E4%B8%BE%E9%99%90%E5%88%B6">5.4.1 选举限制</a></li>
+<li><a href="#5-4-2-%E6%8F%90%E4%BA%A4%E4%B9%8B%E5%89%8D%E4%BB%BB%E6%9C%9F%E5%86%85%E7%9A%84%E6%97%A5%E5%BF%97%E6%9D%A1%E7%9B%AE">5.4.2 提交之前任期内的日志条目</a></li>
+<li><a href="#5-4-3-%E5%AE%89%E5%85%A8%E6%80%A7%E8%AE%BA%E8%AF%81">5.4.3 安全性论证</a></li>
 </ul>
 </li>
-<li><a href="#55-%E8%B7%9F%E9%9A%8F%E8%80%85%E5%92%8C%E5%80%99%E9%80%89%E4%BA%BA%E5%B4%A9%E6%BA%83">5.5 跟随者和候选人崩溃</a></li>
-<li><a href="#56-%E6%97%B6%E9%97%B4%E5%92%8C%E5%8F%AF%E7%94%A8%E6%80%A7">5.6 时间和可用性</a></li>
+<li><a href="#5-5-%E8%B7%9F%E9%9A%8F%E8%80%85%E5%92%8C%E5%80%99%E9%80%89%E4%BA%BA%E5%B4%A9%E6%BA%83">5.5 跟随者和候选人崩溃</a></li>
+<li><a href="#5-6-%E6%97%B6%E9%97%B4%E5%92%8C%E5%8F%AF%E7%94%A8%E6%80%A7">5.6 时间和可用性</a></li>
 </ul>
 </li>
 <li><a href="#6-%E9%9B%86%E7%BE%A4%E6%88%90%E5%91%98%E5%8F%98%E5%8C%96">6 集群成员变化</a></li>
@@ -393,9 +393,9 @@
 <li><a href="#8-%E5%AE%A2%E6%88%B7%E7%AB%AF%E4%BA%A4%E4%BA%92">8 客户端交互</a></li>
 <li><a href="#9-%E7%AE%97%E6%B3%95%E5%AE%9E%E7%8E%B0%E5%92%8C%E8%AF%84%E4%BC%B0">9 算法实现和评估</a>
 <ul>
-<li><a href="#91-%E5%8F%AF%E7%90%86%E8%A7%A3%E6%80%A7">9.1 可理解性</a></li>
-<li><a href="#92-%E6%AD%A3%E7%A1%AE%E6%80%A7">9.2 正确性</a></li>
-<li><a href="#93-%E6%80%A7%E8%83%BD">9.3 性能</a></li>
+<li><a href="#9-1-%E5%8F%AF%E7%90%86%E8%A7%A3%E6%80%A7">9.1 可理解性</a></li>
+<li><a href="#9-2-%E6%AD%A3%E7%A1%AE%E6%80%A7">9.2 正确性</a></li>
+<li><a href="#9-3-%E6%80%A7%E8%83%BD">9.3 性能</a></li>
 </ul>
 </li>
 <li><a href="#10-%E7%9B%B8%E5%85%B3%E5%B7%A5%E4%BD%9C">10 相关工作</a></li>
@@ -422,7 +422,7 @@
 <p>接下来，这篇论文会介绍以下内容：复制状态机问题（第 2 节），讨论 Paxos 的优点和缺点（第 3 节），讨论我们为了可理解性而采取的方法（第 4 节），阐述 Raft 一致性算法（第 5-8 节），评价 Raft 算法（第 9 节），以及一些相关的工作（第 10 节）。</p>
 <h3 id="2-复制状态机">2 复制状态机</h3>
 <p>一致性算法是从复制状态机的背景下提出的（参考英文原文引用37）。在这种方法中，一组服务器上的状态机产生相同状态的副本，并且在一些机器宕掉的情况下也可以继续运行。复制状态机在分布式系统中被用于解决很多容错的问题。例如，大规模的系统中通常都有一个集群领导人，像 GFS、HDFS 和 RAMCloud，典型应用就是一个独立的复制状态机去管理领导选举和存储配置信息并且在领导人宕机的情况下也要存活下来。比如 Chubby 和 ZooKeeper。</p>
-<p><img src="/images/raft-zh_cn/raft-%E5%9B%BE1.png" alt="raft 图1" loading="eager" fetchpriority="high" decoding="async" width="605" height="319"></p>
+<p><img src="/images/raft-zh_cn/raft-%E5%9B%BE1.png" alt="raft 图1" loading="lazy" decoding="async" width="605" height="319"></p>
 <blockquote>
 <p>图 1 ：复制状态机的结构。一致性算法管理着来自客户端指令的复制日志。状态机从日志中处理相同顺序的相同指令，所以产生的结果也是相同的。</p>
 </blockquote>
@@ -464,7 +464,7 @@
 <p><strong>状态</strong>：</p>
 <p>所有服务器上的持久性状态<br>
 (在响应 RPC 请求之前，已经更新到了稳定的存储设备)</p>
-<div class="table-scroll" tabindex="0"><table>
+<table>
 <thead>
 <tr>
 <th>参数</th>
@@ -485,9 +485,9 @@
 <td>日志条目；每个条目包含了用于状态机的命令，以及领导人接收到该条目时的任期（初始索引为1）</td>
 </tr>
 </tbody>
-</table></div>
+</table>
 <p>所有服务器上的易失性状态</p>
-<div class="table-scroll" tabindex="0"><table>
+<table>
 <thead>
 <tr>
 <th>参数</th>
@@ -504,10 +504,10 @@
 <td>已经被应用到状态机的最高的日志条目的索引（初始值为0，单调递增）</td>
 </tr>
 </tbody>
-</table></div>
+</table>
 <p>领导人（服务器）上的易失性状态<br>
 (选举后已经重新初始化)</p>
-<div class="table-scroll" tabindex="0"><table>
+<table>
 <thead>
 <tr>
 <th>参数</th>
@@ -524,10 +524,10 @@
 <td>对于每一台服务器，已知的已经复制到该服务器的最高日志条目的索引（初始值为0，单调递增）</td>
 </tr>
 </tbody>
-</table></div>
+</table>
 <p><strong>追加条目（AppendEntries）RPC</strong>：</p>
 <p>由领导人调用，用于日志条目的复制，同时也被当做心跳使用</p>
-<div class="table-scroll" tabindex="0"><table>
+<table>
 <thead>
 <tr>
 <th>参数</th>
@@ -560,8 +560,8 @@
 <td>领导人的已知已提交的最高的日志条目的索引</td>
 </tr>
 </tbody>
-</table></div>
-<div class="table-scroll" tabindex="0"><table>
+</table>
+<table>
 <thead>
 <tr>
 <th>返回值</th>
@@ -578,7 +578,7 @@
 <td>如果跟随者所含有的条目和 prevLogIndex 以及 prevLogTerm 匹配上了，则为 true</td>
 </tr>
 </tbody>
-</table></div>
+</table>
 <p>接收者的实现：</p>
 <ol>
 <li>返回假 如果领导人的任期小于接收者的当前任期（译者注：这里的接收者是指跟随者或者候选人）（5.1 节）</li>
@@ -590,7 +590,7 @@
 </ol>
 <p><strong>请求投票（RequestVote）RPC</strong>：</p>
 <p>由候选人负责调用用来征集选票（5.2 节）</p>
-<div class="table-scroll" tabindex="0"><table>
+<table>
 <thead>
 <tr>
 <th>参数</th>
@@ -615,8 +615,8 @@
 <td>候选人最后日志条目的任期号</td>
 </tr>
 </tbody>
-</table></div>
-<div class="table-scroll" tabindex="0"><table>
+</table>
+<table>
 <thead>
 <tr>
 <th>返回值</th>
@@ -633,7 +633,7 @@
 <td>候选人赢得了此张选票时为真</td>
 </tr>
 </tbody>
-</table></div>
+</table>
 <p>接收者实现：</p>
 <ol>
 <li>如果<code>term &lt; currentTerm</code>返回 false （5.2 节）</li>
@@ -680,7 +680,7 @@
 <blockquote>
 <p>图 2：一个关于 Raft 一致性算法的浓缩总结（不包括成员变换和日志压缩）。</p>
 </blockquote>
-<div class="table-scroll" tabindex="0"><table>
+<table>
 <thead>
 <tr>
 <th>特性</th>
@@ -709,7 +709,7 @@
 <td>如果某一服务器已将给定索引位置的日志条目应用至其状态机中，则其他任何服务器在该索引位置不会应用不同的日志条目（5.4.3 节）</td>
 </tr>
 </tbody>
-</table></div>
+</table>
 <p><img src="/images/raft-zh_cn/raft-%E5%9B%BE3.png" alt="raft 图3" loading="lazy" decoding="async" width="930" height="686"></p>
 <blockquote>
 <p>图 3：Raft 在任何时候都保证以上的各个特性。</p>
@@ -841,7 +841,7 @@
 <p>尽管通常服务器都是独立的创建快照，但是领导人必须偶尔的发送快照给一些落后的跟随者。这通常发生在当领导人已经丢弃了下一条需要发送给跟随者的日志条目的时候。幸运的是这种情况不是常规操作：一个与领导人保持同步的跟随者通常都会有这个条目。然而一个运行非常缓慢的跟随者或者新加入集群的服务器（第 6 节）将不会有这个条目。这时让这个跟随者更新到最新的状态的方式就是通过网络把快照发送给他们。</p>
 <p><strong>安装快照 RPC</strong>：</p>
 <p>由领导人调用以将快照的分块发送给跟随者。领导人总是按顺序发送分块。</p>
-<div class="table-scroll" tabindex="0"><table>
+<table>
 <thead>
 <tr>
 <th>参数</th>
@@ -878,8 +878,8 @@
 <td>如果这是最后一个分块则为 true</td>
 </tr>
 </tbody>
-</table></div>
-<div class="table-scroll" tabindex="0"><table>
+</table>
+<table>
 <thead>
 <tr>
 <th>结果</th>
@@ -892,7 +892,7 @@
 <td>当前任期号（currentTerm），便于领导人更新自己</td>
 </tr>
 </tbody>
-</table></div>
+</table>
 <p><strong>接收者实现</strong>：</p>
 <ol>
 <li>如果<code>term &lt; currentTerm</code>就立即回复</li>
@@ -924,7 +924,7 @@
 <h4 id="9-1-可理解性">9.1 可理解性</h4>
 <p>为了和 Paxos 比较 Raft 算法的可理解能力，我们针对高层次的本科生和研究生，在斯坦福大学的高级操作系统课程和加州大学伯克利分校的分布式计算课程上，进行了一次学习的实验。我们分别拍了针对 Raft 和 Paxos 的视频课程，并准备了相应的小测验。Raft 的视频讲课覆盖了这篇论文的所有内容除了日志压缩；Paxos 讲课包含了足够的资料来创建一个等价的复制状态机，包括单决策 Paxos，多决策 Paxos，重新配置和一些实际系统需要的性能优化（例如领导人选举）。小测验测试一些对算法的基本理解和解释一些边角的示例。每个学生都是看完第一个视频，回答相应的测试，再看第二个视频，回答相应的测试。大约有一半的学生先进行 Paxos 部分，然后另一半先进行 Raft 部分，这是为了说明两者从第一部分的算法学习中获得的表现和经验的差异。我们计算参加人员的每一个小测验的得分来看参与者是否在 Raft 算法上更加容易理解。</p>
 <p>我们尽可能的使得 Paxos 和 Raft 的比较更加公平。这个实验偏爱 Paxos 表现在两个方面：43 个参加者中有 15 个人在之前有一些  Paxos 的经验，并且 Paxos 的视频要长 14%。如表格 1 总结的那样，我们采取了一些措施来减轻这种潜在的偏见。我们所有的材料都可供审查。</p>
-<div class="table-scroll" tabindex="0"><table>
+<table>
 <thead>
 <tr>
 <th>关心</th>
@@ -949,7 +949,7 @@
 <td>评价量规（rubric）</td>
 </tr>
 </tbody>
-</table></div>
+</table>
 <blockquote>
 <p>表 1：考虑到可能会存在的偏见，对于每种情况的解决方法，和相应的材料。</p>
 </blockquote>
@@ -1161,7 +1161,7 @@
     <span class="post-meta-item-icon">
       <i class="fa fa-chart-line"></i>
     </span>
-    <span title="站点总字数">954k</span>
+    <span title="站点总字数">963k</span>
   </span>
 </div>
 <div class="busuanzi-count">
